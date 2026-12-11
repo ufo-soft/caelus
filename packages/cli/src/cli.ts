@@ -46,21 +46,47 @@ function subcommand(
   })
 }
 
-/** One commander option per parameter: string and integer take a value and are mandatory, boolean is a flag. */
+/** One commander option per parameter. A boolean is a flag. Anything else takes a value, or several for
+ *  an array, written after one flag or by repeating it; it is mandatory unless optional or defaulted. */
 export function optionOf(parameter: Parameter): Option {
   const { name, type, description } = parameter
   if (type === 'boolean') return new Option(`--${name}`, description).default(false)
-  const option = new Option(`--${name} <value>`, description).makeOptionMandatory()
-  return type === 'integer' ? option.argParser(integer) : option
+  const option = new Option(`--${name} <value${parameter.array ? '...' : ''}>`, description)
+  if (type === 'string' && parameter.enum) option.choices(parameter.enum)
+  const parse = parserOf(parameter)
+  if (parse) option.argParser(parse)
+  if (parameter.default !== undefined) return option.default(parameter.default)
+  return parameter.optional ? option : option.makeOptionMandatory()
 }
 
-/** Parsed values back under their parameter names. An option's name() is the parameter name;
- *  its attributeName() is the camelCased key commander stores the value under. */
+/** Parsed values back under their parameter names, leaving out any that has none. An option's name() is
+ *  the parameter name; its attributeName() is the camelCased key commander stores the value under. */
 export function argsOf(options: readonly Option[], opts: OptionValues): Args {
-  return Object.fromEntries(options.map((option) => [option.name(), opts[option.attributeName()]]))
+  const entries = options.map((option) => [option.name(), opts[option.attributeName()]])
+  return Object.fromEntries(entries.filter(([, value]) => value !== undefined))
+}
+
+type Parse = (raw: string, previous: unknown) => unknown
+
+const PARSE: Partial<Record<Parameter['type'], (raw: string) => unknown>> = { integer, json }
+
+/** What turns one raw token into the parameter's value; nothing for text, which is already its value. */
+function parserOf({ type, array, default: fallback }: Parameter): Parse | undefined {
+  const one = PARSE[type]
+  if (!one || !array) return one
+  // A custom parser replaces commander's own collecting, and the first `previous` it hands over is the default.
+  return (raw, previous) => [...(Array.isArray(previous) && previous !== fallback ? previous : []), one(raw)]
 }
 
 function integer(raw: string): number {
   if (!/^-?\d+$/.test(raw) || !Number.isSafeInteger(Number(raw))) throw new InvalidArgumentError('expected an integer')
   return Number(raw)
+}
+
+function json(raw: string): unknown {
+  try {
+    return JSON.parse(raw)
+  } catch {
+    throw new InvalidArgumentError('expected JSON')
+  }
 }
