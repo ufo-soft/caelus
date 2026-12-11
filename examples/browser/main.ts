@@ -80,11 +80,11 @@ kb.attach()
 
 const renderTable = () => {
   $('table').replaceChildren(
-    ...[...kb.table].map(([chord, name]) => {
+    ...[...kb.table].map(([chord, { command }]) => {
       const row = document.createElement('tr')
       row.append(
         Object.assign(document.createElement('td'), { textContent: chord }),
-        Object.assign(document.createElement('td'), { textContent: name }),
+        Object.assign(document.createElement('td'), { textContent: command }),
       )
       return row
     }),
