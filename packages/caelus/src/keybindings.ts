@@ -136,13 +136,13 @@ function chord(mods: readonly string[], key: string): string {
  *  included. UNBIND and unknown commands remove the chord. */
 export function resolve(defaults: Keymap, patch: Keymap, registry: Registry): Table {
   const merged = { ...canonicalized(defaults), ...canonicalized(patch) }
-  const bound = Object.entries(merged).filter(([, { command }]) => command !== UNBIND && registry.retrieve(command))
-  return new Map(bound)
+  const bindings = Object.entries(merged).map(([chord, written]) => [chord, bindingOf(written)] as const)
+  return new Map(bindings.filter(([, { command }]) => command !== UNBIND && registry.retrieve(command)))
 }
 
-/** Re-key a layer by canonical chord with every entry as a Binding, dropping chords that don't parse. */
-function canonicalized(layer: Keymap): Record<string, Binding> {
-  const entries = Object.entries(layer).map(([chord, written]) => [canonical(chord), bindingOf(written)] as const)
+/** Re-key a layer by canonical chord, dropping entries that don't parse. */
+function canonicalized(layer: Keymap): Keymap {
+  const entries = Object.entries(layer).map(([chord, written]) => [canonical(chord), written])
   return Object.fromEntries(entries.filter(([key]) => key))
 }
 
