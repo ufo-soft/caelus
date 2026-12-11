@@ -20,9 +20,10 @@ const color: Parameter = {
 const tags: Parameter = { name: 'tags', type: 'string', description: 'Labels', array: true, optional: true }
 const ids: Parameter = { name: 'ids', type: 'integer', description: 'Which ones', array: true, optional: true }
 const meta: Parameter = { name: 'meta', type: 'json', description: 'Anything else', optional: true }
+const wrap: Parameter = { name: 'wrap', type: 'boolean', description: 'Wrap long lines', default: true }
 
-/** A registry with `add` (the three scalar types, all required), `make` (every optional shape) and a few
- *  one-liners. `received` captures what the handlers of add and make got. */
+/** A registry with `add` (the three scalar types, all required), `make` (every optional shape), `show`
+ *  (a boolean that is on by default) and a few one-liners. `received` captures what those three got. */
 function registryOf(received: Args[] = []): Registry {
   const registry = new Registry()
   registry.register([
@@ -37,6 +38,14 @@ function registryOf(received: Args[] = []): Registry {
     {
       name: 'make',
       command: { description: 'Make a thing', parameters: [note, color, tags, ids, meta] },
+      handler: (args) => {
+        received.push(args)
+        return ok()
+      },
+    },
+    {
+      name: 'show',
+      command: { description: 'Show a thing', parameters: [wrap] },
       handler: (args) => {
         received.push(args)
         return ok()
@@ -94,6 +103,17 @@ describe('optionOf', () => {
     expect(option.flags).toBe('--verbose')
     expect(option.mandatory).toBe(false)
     expect(option.defaultValue).toBe(false)
+  })
+
+  it('a boolean written as defaulting to false is the same flag as one that says nothing', () => {
+    expect(optionOf({ ...verbose, default: false }).flags).toBe(optionOf(verbose).flags)
+  })
+
+  it('a boolean defaulting to true is a flag that turns it off', () => {
+    const option = optionOf(wrap)
+
+    expect(option.flags).toBe('--no-wrap')
+    expect(option.mandatory).toBe(false)
   })
 
   it('an optional parameter is not mandatory and has no default', () => {
@@ -174,6 +194,13 @@ describe('argsOf', () => {
     expect(argsOf(options, { dryRun: true })).toEqual({ 'dry-run': true })
   })
 
+  it('keys a flag that turns a boolean off by the parameter name, not the flag', () => {
+    const dashed: Parameter = { name: 'soft-wrap', type: 'boolean', description: '', default: true }
+
+    expect(argsOf([optionOf(wrap)], { wrap: false })).toEqual({ wrap: false })
+    expect(argsOf([optionOf(dashed)], { softWrap: false })).toEqual({ 'soft-wrap': false })
+  })
+
   it('leaves out a parameter that has no value, instead of carrying it as undefined', () => {
     const options = [text, note].map(optionOf)
 
@@ -200,6 +227,15 @@ describe('cli', () => {
     await cli(registryOf(received), ['add', '--text', 'milk', '--count', '2'], 'app', io())
 
     expect(received).toEqual([{ text: 'milk', count: 2, verbose: false }])
+  })
+
+  it('a boolean defaulting to true is true when left out and false when turned off', async () => {
+    const received: Args[] = []
+
+    await cli(registryOf(received), ['show'], 'app', io())
+    await cli(registryOf(received), ['show', '--no-wrap'], 'app', io())
+
+    expect(received).toStrictEqual([{ wrap: true }, { wrap: false }])
   })
 
   it('nothing given: only the default arrives', async () => {

@@ -46,10 +46,12 @@ function subcommand(
   })
 }
 
-/** One commander option per parameter. A boolean is a flag. Anything else takes a value, or several for
- *  an array, written after one flag or by repeating it; it is mandatory unless optional or defaulted. */
+/** One commander option per parameter. A boolean is a flag: `--name` turns it on, or `--no-name` turns it
+ *  off when it defaults to true. Anything else takes a value, or several for an array, written after one
+ *  flag or by repeating it; it is mandatory unless optional or defaulted. */
 export function optionOf(parameter: Parameter): Option {
   const { name, type, description } = parameter
+  if (type === 'boolean' && parameter.default === true) return new Option(`--no-${name}`, description)
   if (type === 'boolean') return new Option(`--${name}`, description).default(false)
   const option = new Option(`--${name} <value${parameter.array ? '...' : ''}>`, description)
   if (type === 'string' && parameter.enum) option.choices(parameter.enum)
@@ -59,12 +61,15 @@ export function optionOf(parameter: Parameter): Option {
   return parameter.optional ? option : option.makeOptionMandatory()
 }
 
-/** Parsed values back under their parameter names, leaving out any that has none. An option's name() is
- *  the parameter name; its attributeName() is the camelCased key commander stores the value under. */
+/** Parsed values back under their parameter names, leaving out any that has none. An option's
+ *  attributeName() is the camelCased key commander stores the value under. */
 export function argsOf(options: readonly Option[], opts: OptionValues): Args {
-  const entries = options.map((option) => [option.name(), opts[option.attributeName()]])
+  const entries = options.map((option) => [parameterName(option), opts[option.attributeName()]])
   return Object.fromEntries(entries.filter(([, value]) => value !== undefined))
 }
+
+// an option's name() is the parameter name, except that a flag turning a boolean off carries a `no-` in front
+const parameterName = (option: Option): string => (option.negate ? option.name().slice('no-'.length) : option.name())
 
 type Parse = (raw: string, previous: unknown) => unknown
 

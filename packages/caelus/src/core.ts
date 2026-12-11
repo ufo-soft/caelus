@@ -2,14 +2,14 @@
 export type ParameterType = 'string' | 'integer' | 'boolean' | 'json'
 
 /** One argument a command accepts, as the surfaces read it. Required unless `optional` or `default`
- *  says otherwise; a boolean is never required and is false when left out. */
+ *  says otherwise; a boolean always has a default, which is false unless one is written. */
 export interface Parameter {
   readonly name: string
   readonly type: ParameterType
   readonly description: string
   /** The values a string may take. Ignored on any other type. */
   readonly enum?: readonly string[]
-  /** A list of `type` instead of one. */
+  /** A list of `type` instead of one. Ignored on a boolean. */
   readonly array?: boolean
   /** May be left out, and the handler then receives nothing under this name. */
   readonly optional?: boolean
