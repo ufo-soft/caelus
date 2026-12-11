@@ -12,6 +12,19 @@ const text: Parameter = { name: 'text', type: 'string', description: 'What to ad
 const count: Parameter = { name: 'count', type: 'integer', description: 'How many' }
 const verbose: Parameter = { name: 'verbose', type: 'boolean', description: 'Say more' }
 
+const note: Parameter = { name: 'note', type: 'string', description: 'A remark', optional: true }
+const color: Parameter = {
+  name: 'color',
+  type: 'string',
+  description: 'Which color',
+  enum: ['red', 'green'],
+  default: 'red',
+}
+const tags: Parameter = { name: 'tags', type: 'string', description: 'Labels', array: true, optional: true }
+const ids: Parameter = { name: 'ids', type: 'integer', description: 'Which ones', array: true, optional: true }
+const meta: Parameter = { name: 'meta', type: 'json', description: 'Anything else', optional: true }
+const wrap: Parameter = { name: 'wrap', type: 'boolean', description: 'Wrap long lines', default: true }
+
 const INFO = { name: 'test-app', version: '1.0.0' }
 
 describe('shapeOf', () => {
@@ -33,9 +46,54 @@ describe('shapeOf', () => {
   it('no parameters is an empty shape', () => {
     expect(shapeOf([])).toEqual({})
   })
+
+  it('an optional parameter may be left out, and is then absent', () => {
+    const shape = z.object(shapeOf([note]))
+
+    expect(shape.parse({})).toStrictEqual({})
+    expect(shape.parse({ note: 'hi' })).toEqual({ note: 'hi' })
+  })
+
+  it('a default is the value when the parameter is left out', () => {
+    const shape = z.object(shapeOf([color]))
+
+    expect(shape.parse({})).toEqual({ color: 'red' })
+    expect(shape.parse({ color: 'green' })).toEqual({ color: 'green' })
+  })
+
+  it('an enum limits a string to its values, and is ignored on any other type', () => {
+    expect(z.object(shapeOf([color])).safeParse({ color: 'blue' }).success).toBe(false)
+    expect(z.object(shapeOf([{ ...count, enum: ['1', '2'] }])).parse({ count: 3 })).toEqual({ count: 3 })
+  })
+
+  it('an array parameter is a list of its type', () => {
+    const shape = z.object(shapeOf([tags, ids]))
+
+    expect(shape.parse({ tags: ['a', 'b'], ids: [1, 2] })).toEqual({ tags: ['a', 'b'], ids: [1, 2] })
+    expect(shape.safeParse({ tags: 'a' }).success).toBe(false)
+    expect(shape.safeParse({ ids: [1, 'x'] }).success).toBe(false)
+  })
+
+  it('a json parameter takes any JSON value untouched, and is required unless optional', () => {
+    const shape = z.object(shapeOf([{ ...meta, optional: false }]))
+
+    for (const value of [{ w: 390, deep: [1, null] }, [1, 'a'], 'text', 3, false, null]) {
+      expect(shape.parse({ meta: value })).toEqual({ meta: value })
+    }
+    expect(shape.safeParse({}).success).toBe(false)
+    expect(z.object(shapeOf([meta])).parse({})).toStrictEqual({})
+  })
+
+  it('a boolean defaulting to true is true when left out', () => {
+    const shape = z.object(shapeOf([wrap]))
+
+    expect(shape.parse({})).toEqual({ wrap: true })
+    expect(shape.parse({ wrap: false })).toEqual({ wrap: false })
+  })
 })
 
-/** A registry with `add` (all three parameter types), `fail`, `boom` and `quiet`. `received` captures what add got. */
+/** A registry with `add` (the three scalar types, all required), `fail`, `boom`, `quiet` and `make` (every
+ *  optional shape). `received` captures what add and make got. */
 function registryOf(received: Args[] = []): Registry {
   const registry = new Registry()
   registry.register([
@@ -56,6 +114,14 @@ function registryOf(received: Args[] = []): Registry {
       },
     },
     { name: 'quiet', command: { description: 'Says nothing', parameters: [] }, handler: () => ok() },
+    {
+      name: 'make',
+      command: { description: 'Make a thing', parameters: [note, color, tags, ids, meta, wrap] },
+      handler: (args) => {
+        received.push(args)
+        return ok()
+      },
+    },
   ])
   return registry
 }
@@ -73,7 +139,7 @@ describe('mcp', () => {
   it('lists one tool per command with its description and the parameters as its input schema', async () => {
     const { tools } = await (await connected(registryOf())).listTools()
 
-    expect(tools.map((t) => t.name)).toEqual(['add', 'fail', 'boom', 'quiet'])
+    expect(tools.map((t) => t.name)).toEqual(['add', 'fail', 'boom', 'quiet', 'make'])
     expect(tools[0].description).toBe('Add a thing')
     expect(tools[0].inputSchema).toMatchObject({
       type: 'object',
@@ -85,6 +151,50 @@ describe('mcp', () => {
       required: ['text', 'count'],
     })
     expect(tools[1].inputSchema).toMatchObject({ type: 'object', properties: {} })
+  })
+
+  it('advertises a choice, a list, a default, and any value for json, with nothing required when all are optional', async () => {
+    const { tools } = await (await connected(registryOf())).listTools()
+    const schema = tools[4].inputSchema
+
+    expect(schema.properties).toMatchObject({
+      note: { type: 'string' },
+      color: { type: 'string', enum: ['red', 'green'], default: 'red' },
+      tags: { type: 'array', items: { type: 'string' } },
+      ids: { type: 'array', items: { type: 'integer' } },
+      wrap: { type: 'boolean', default: true },
+    })
+    expect(schema.properties!.meta).toEqual({ description: 'Anything else' })
+    expect(schema.required ?? []).toEqual([])
+  })
+
+  it('a call with nothing given delivers only the defaults', async () => {
+    const received: Args[] = []
+    const client = await connected(registryOf(received))
+
+    await client.callTool({ name: 'make', arguments: {} })
+
+    expect(received).toStrictEqual([{ color: 'red', wrap: true }])
+  })
+
+  it('a call delivers a choice, lists, and a JSON value as they were sent', async () => {
+    const received: Args[] = []
+    const client = await connected(registryOf(received))
+    const sent = { note: 'hi', color: 'green', tags: ['a', 'b'], ids: [1, 2], meta: { w: 390 }, wrap: false }
+
+    await client.callTool({ name: 'make', arguments: sent })
+
+    expect(received).toStrictEqual([sent])
+  })
+
+  it('a value outside the enum never reaches the handler', async () => {
+    const received: Args[] = []
+    const client = await connected(registryOf(received))
+
+    const result = await client.callTool({ name: 'make', arguments: { color: 'blue' } })
+
+    expect(result.isError).toBe(true)
+    expect(received).toEqual([])
   })
 
   it('a tool call invokes the command with the validated arguments and returns its outcome', async () => {
