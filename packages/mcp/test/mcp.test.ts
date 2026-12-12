@@ -256,6 +256,8 @@ describe('mcp', () => {
           { ...count, name: 'valueOf' },
           { ...verbose, name: 'constructor' },
           { ...color, name: 'hasOwnProperty' },
+          { ...meta, name: 'isPrototypeOf' },
+          { ...tags, name: 'toLocaleString' },
         ],
       },
       handler: (args) => {
@@ -264,15 +266,33 @@ describe('mcp', () => {
       },
     })
     const client = await connected(registry)
-    const call = (args: Args) => client.callTool({ name: 'run', arguments: args })
-    const everyOne: Args = { toString: 'short', valueOf: 2, constructor: true, hasOwnProperty: 'green' }
+    const call = (args?: Args) => client.callTool({ name: 'run', ...(args && { arguments: args }) })
+    const refusal = async (args?: Args) => {
+      const result = await call(args)
+      return result.isError ? JSON.stringify(result.content) : 'not refused'
+    }
+    const everyOne: Args = {
+      toString: 'short',
+      valueOf: 2,
+      constructor: true,
+      hasOwnProperty: 'green',
+      isPrototypeOf: { k: 1 },
+      toLocaleString: ['a'],
+    }
 
     expect((await call({ valueOf: 2 })).isError).toBeFalsy()
     expect((await call(everyOne)).isError).toBeFalsy()
-    expect((await call({})).isError).toBe(true) // valueOf is required, and nothing was given
-    expect((await call({ valueOf: 2, toString: 5 })).isError).toBe(true)
     const handed: Args[] = [{ valueOf: 2, constructor: false, hasOwnProperty: 'red' }, everyOne]
     expect(received).toEqual(handed)
+
+    // valueOf is the one required parameter, so it alone is missing when nothing is given
+    const nothingGiven = await refusal({})
+    expect(nothingGiven).toContain('valueOf')
+    expect(nothingGiven).not.toContain('toString')
+    expect(await refusal()).toBe(nothingGiven) // a call may leave the arguments field out altogether
+    const wrongType = await refusal({ valueOf: 2, toString: 5 })
+    expect(wrongType).toContain('toString')
+    expect(wrongType).not.toContain('constructor')
   })
 
   it('such a parameter is listed exactly like one with an ordinary name', async () => {
@@ -291,8 +311,8 @@ describe('mcp', () => {
     expect(inherited).toBe(ordinary.replace('"remark"', '"toString"'))
   })
 
-  // mcp() wraps this method to do the above, and the SDK's types mark it private: an SDK release that renames
-  // it fails here by name, before it fails anywhere less obvious
+  // mcp() wraps this method to do the above. The SDK's types mark it private, and mcp() carries on without the
+  // wrapping when it is missing, so this is where an SDK release that renames it is named
   it('the SDK still validates a tool call through McpServer.validateToolInput', () => {
     expect(typeof (McpServer.prototype as unknown as Record<string, unknown>).validateToolInput).toBe('function')
   })
