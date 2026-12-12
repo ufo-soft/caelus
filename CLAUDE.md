@@ -47,6 +47,8 @@ packages/caelus/     @ufo-soft/caelus
   test/                One test file per module. Fakes are small helpers in the test file.
 packages/cli/        @ufo-soft/caelus-cli: cli, optionOf, argsOf. A registry as a commander CLI.
 packages/mcp/        @ufo-soft/caelus-mcp: mcp, stdio, shapeOf, resultOf. A registry as an MCP server (official SDK).
+test/                Tests that need more than one package.
+  surfaces.test.ts     Runs one description through the core, the CLI and MCP; checks they hand a handler the same args.
 examples/            One app per architecture, the same counter in each, sharing no code on purpose.
   browser/             One process: everything in the page.
   desktop/             The counter is a SQLite row; main and the CLI each hold a registry on the file, no bridge.
