@@ -42,7 +42,8 @@ function writtenOf(value: unknown): string | Binding | undefined {
   if (typeof value === 'string') return value
   if (!isTable(value) || typeof value.command !== 'string') return undefined
   if (value.args === undefined) return { command: value.command, args: {} }
-  return isTable(value.args) ? { command: value.command, args: value.args } : undefined
+  // the parser builds its tables with no prototype; a copy gives the handler ordinary objects at every depth
+  return isTable(value.args) ? { command: value.command, args: structuredClone(value.args) } : undefined
 }
 
 const MODIFIERS = ['cmd', 'ctrl', 'alt', 'shift'] as const

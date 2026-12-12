@@ -171,6 +171,15 @@ describe('parseKeymap', () => {
     )
   })
 
+  it('hands back arguments as ordinary objects at every depth, as an app would write them', () => {
+    const toml = `
+      [bindings]
+      "cmd+l" = { command = "run", args = { deep = { list = [{ n = 3 }] } } }
+    `
+    // the parser builds its tables with no prototype; toStrictEqual tells those from ordinary objects
+    expect(parseKeymap(toml)).toStrictEqual(ok({ 'cmd+l': { command: 'run', args: { deep: { list: [{ n: 3 }] } } } }))
+  })
+
   it('fills in empty arguments for a binding written without any, and keeps only the command and arguments', () => {
     const toml = `
       [bindings]
