@@ -126,6 +126,18 @@ const agree: Case[] = [
   },
   { name: 'a default left out', parameters: [labels], argv: [], call: {} },
   {
+    name: 'a parameter named like something every object inherits, left out',
+    parameters: [{ ...note, name: 'toString' }],
+    argv: [],
+    call: {},
+  },
+  {
+    name: 'a parameter named like something every object inherits, given',
+    parameters: [{ ...note, name: 'toString' }],
+    argv: ['--toString', 'short'],
+    call: { toString: 'short' },
+  },
+  {
     name: 'a list of integers with a default, given a value',
     parameters: [{ ...ids, default: [9] }],
     argv: ['--ids', '1', '2'],

@@ -90,6 +90,35 @@ describe('shapeOf', () => {
     expect(shape.parse({})).toEqual({ wrap: true })
     expect(shape.parse({ wrap: false })).toEqual({ wrap: false })
   })
+
+  it('a parameter is read from the arguments themselves, not from what every object inherits', () => {
+    const shape = z.object(
+      shapeOf([
+        { ...note, name: 'toString' },
+        { ...count, name: 'valueOf' },
+        { ...verbose, name: 'constructor' },
+        { ...color, name: 'hasOwnProperty' },
+      ]),
+    )
+
+    expect(shape.safeParse({}).success).toBe(false) // valueOf is required, and nothing was given
+    expect(shape.parse({ valueOf: 2 })).toEqual({ valueOf: 2, constructor: false, hasOwnProperty: 'red' })
+    expect(shape.parse({ toString: 'short', valueOf: 2, constructor: true, hasOwnProperty: 'green' })).toEqual({
+      toString: 'short',
+      valueOf: 2,
+      constructor: true,
+      hasOwnProperty: 'green',
+    })
+    expect(shape.safeParse({ valueOf: 2, toString: 5 }).success).toBe(false)
+  })
+
+  it('a parameter named like something every object inherits is advertised like any other', () => {
+    const inherited = z.toJSONSchema(z.object(shapeOf([{ ...note, name: 'toString' }])))
+    const ordinary = z.toJSONSchema(z.object(shapeOf([{ ...note, name: 'remark' }])))
+
+    expect(inherited.properties).toEqual({ toString: (ordinary.properties as Record<string, unknown>).remark })
+    expect(inherited.required).toEqual(ordinary.required)
+  })
 })
 
 /** A registry with `add` (the three scalar types, all required), `fail`, `boom`, `quiet` and `make` (every

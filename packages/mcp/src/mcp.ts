@@ -89,7 +89,16 @@ function cancelledId(message: JSONRPCMessage): RequestId | undefined {
  *  sees the arguments. The CLI's rules: required unless optional or defaulted, and a boolean is false
  *  by default unless its default says true. */
 export function shapeOf(parameters: readonly Parameter[]): Record<string, z.ZodType> {
-  return Object.fromEntries(parameters.map((p) => [p.name, fieldOf(p).describe(p.description)]))
+  return Object.fromEntries(parameters.map((p) => [p.name, ownOf(p.name, fieldOf(p)).describe(p.description)]))
+}
+
+/** zod reads a field off whatever the arguments inherit, so a parameter named like a member of every
+ *  object, such as `toString`, is never absent. For such a name, reading that inherited member itself
+ *  means nothing was given. Other names are left as they are. */
+function ownOf(name: string, field: z.ZodType): z.ZodType {
+  if (!(name in Object.prototype)) return field
+  const inherited: unknown = (Object.prototype as Record<string, unknown>)[name]
+  return z.preprocess((value) => (value === inherited ? undefined : value), field)
 }
 
 // json is any value: a schema of the JSON types would be advertised as a recursive definition per parameter
