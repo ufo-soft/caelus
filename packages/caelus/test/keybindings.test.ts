@@ -359,6 +359,30 @@ describe('attach', () => {
     expect(received).toEqual([{ path: 'a.txt', lines: [1, 2] }])
   })
 
+  it('every press hands over the arguments as written, even after a handler changed the ones it got', () => {
+    const received: number[][] = []
+    const registry = new Registry()
+    registry.register({
+      name: 'open',
+      command: { description: 'open', parameters: openParameters },
+      handler: (args) => {
+        const lines = args.lines as number[]
+        received.push([...lines])
+        lines.push(9)
+        return ok()
+      },
+    })
+    const binding = bound('open', { lines: [1] })
+    const t = target()
+    attach(() => new Map([['cmd+n', binding]]), registry, t)
+
+    t.press(ev('n', 'KeyN', { meta: true }))
+    t.press(ev('n', 'KeyN', { meta: true }))
+
+    expect(received).toEqual([[1], [1]])
+    expect(binding).toEqual(bound('open', { lines: [1] }))
+  })
+
   it('ignores unbound chords and leaves default behaviour alone', () => {
     const fired: string[] = []
     const t = target()

@@ -45,7 +45,12 @@ An arg that is left out takes its parameter's default. With `{ text: 'a' }`, the
 
 `null` is a value, not a left-out arg. It takes no default, and only a `json` parameter accepts it.
 
-The handler receives the checked args, typed as `Readonly<Record<string, unknown>>`. The types do not
+The handler receives a copy of the args. A handler that changes one changes nothing the caller
+passed, a keymap holds, or a description declares. A `json` arg is therefore plain data. One that
+cannot be copied, such as one holding a function, fails with `details: expected plain data`, and a
+class instance arrives as a plain object without its methods.
+
+The args are typed as `Readonly<Record<string, unknown>>`. The types do not
 record the check, so a handler casts what it reads. What the check cannot know stays with the handler:
 that a string is not empty, that an id exists.
 

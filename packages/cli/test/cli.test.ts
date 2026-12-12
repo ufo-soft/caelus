@@ -303,6 +303,28 @@ describe('cli', () => {
     ])
   })
 
+  it('every run gets the default as written, even after a handler changed the one it got', async () => {
+    const labels: Parameter = { ...tags, default: ['x'] }
+    const received: string[][] = []
+    const registry = new Registry()
+    registry.register({
+      name: 'pick',
+      command: { description: 'Pick things', parameters: [labels] },
+      handler: (args) => {
+        const given = args.tags as string[]
+        received.push([...given])
+        given.push('y')
+        return ok()
+      },
+    })
+
+    await cli(registry, ['pick'], 'app', io())
+    await cli(registry, ['pick'], 'app', io())
+
+    expect(received).toEqual([['x'], ['x']])
+    expect(labels.default).toEqual(['x'])
+  })
+
   it('a value outside the enum is a usage error naming the choices: exit 1, nothing invoked', async () => {
     const received: Args[] = []
     const t = io()

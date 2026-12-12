@@ -86,6 +86,43 @@ describe('Registry', () => {
     ])
   })
 
+  it('a default is handed over as a copy: a handler that changes its arg leaves the description as written', async () => {
+    const labels: Parameter = { ...tags, default: ['a'] }
+    const registry = new Registry()
+    registry.register({
+      name: 'show',
+      command: { description: 'Show labels', parameters: [labels] },
+      handler: (args) => {
+        const given = args.tags as string[]
+        given.push('b')
+        return ok(given)
+      },
+    })
+
+    expect(await registry.invoke('show', {})).toStrictEqual(ok(['a', 'b']))
+    expect(await registry.invoke('show', {})).toStrictEqual(ok(['a', 'b']))
+    expect(labels.default).toStrictEqual(['a'])
+  })
+
+  it('the handler gets its own copy of the args: changing them leaves the caller’s as passed', async () => {
+    const registry = new Registry()
+    registry.register({
+      name: 'show',
+      command: { description: 'Show labels', parameters: [tags, meta] },
+      handler: (args) => {
+        const labels = args.tags as string[]
+        labels.push('b')
+        Object.assign(args.meta as object, { seen: true })
+        return ok()
+      },
+    })
+    const passed = { tags: ['a'], meta: { w: 390 } }
+
+    await registry.invoke('show', passed)
+
+    expect(passed).toStrictEqual({ tags: ['a'], meta: { w: 390 } })
+  })
+
   it('a forwarder checks before it sends, and sends the defaults', async () => {
     const sent: Args[] = []
     const registry = new Registry()
@@ -252,6 +289,11 @@ describe('validate', () => {
     for (const value of [{ w: 390 }, [1, null], 'text', 0, false, null]) {
       expect(validate([meta], { meta: value })).toStrictEqual(ok({ meta: value }))
     }
+  })
+
+  it('a json value that cannot be copied, such as one holding a function, is a problem', () => {
+    expect(validate([meta], { meta: () => 1 })).toEqual(failed('meta: expected plain data'))
+    expect(validate([meta], { meta: { on: { click: () => 1 } } })).toEqual(failed('meta: expected plain data'))
   })
 
   it('null is a value, not absence: it fills no default and fits no other type', () => {

@@ -1,4 +1,5 @@
-/** How a value travels. `json` is any JSON value, handed to the handler as it arrived. */
+/** How a value travels. `json` is plain data of any shape: any JSON value, and nothing that can't be
+ *  copied, such as a function. */
 export type ParameterType = 'string' | 'integer' | 'boolean' | 'json'
 
 /** One declared input of a command, as the surfaces read it. Required unless `optional` or `default`
@@ -44,18 +45,19 @@ export function render(data: unknown): string {
   return JSON.stringify(data)
 }
 
-/** Args checked against a command's parameters, with defaults filled in: what a handler receives. An arg
- *  left out stays out unless its parameter has a default. A failure names every problem. */
+/** Args checked against a command's parameters, with defaults filled in, as a copy the handler owns. An
+ *  arg left out stays out unless its parameter has a default. A failure names every problem. */
 export function validate(parameters: readonly Parameter[], args: Args): Outcome<Args> {
   const misfits = parameters.map((p) => problemOf(p, valueOf(p, args))).filter((problem) => problem !== undefined)
   const problems = [...strangers(parameters, args), ...misfits]
   return problems.length > 0 ? failed(problems.join('; ')) : ok(filled(parameters, args))
 }
 
-/** Each parameter's value under its name, leaving out the parameters that have none. */
+/** Each parameter's value under its name, leaving out the parameters that have none. A copy, so a handler
+ *  that changes its args changes nothing a caller passed, a keymap holds or a description declares. */
 function filled(parameters: readonly Parameter[], args: Args): Args {
   const pairs = parameters.map((p) => [p.name, valueOf(p, args)] as const)
-  return Object.fromEntries(pairs.filter(([, value]) => value !== undefined))
+  return copyOf(Object.fromEntries(pairs.filter(([, value]) => value !== undefined)))
 }
 
 /** The arg as given, or the parameter's default when it is left out. null is a value, so it takes no
@@ -91,7 +93,7 @@ const CHECKS: Record<ParameterType, Check> = {
   string: { fits: (value) => typeof value === 'string', expected: 'a string' },
   integer: { fits: Number.isSafeInteger, expected: 'an integer' },
   boolean: { fits: (value) => typeof value === 'boolean', expected: 'true or false' },
-  json: { fits: () => true, expected: 'any value' },
+  json: { fits: isPlainData, expected: 'plain data' },
 }
 
 const oneOf = (choices: readonly string[]): Check => ({
@@ -108,6 +110,19 @@ const listOf = (member: Check): Check => ({
 function checkOf(p: Parameter): Check {
   const one = p.type === 'string' && p.enum ? oneOf(p.enum) : CHECKS[p.type]
   return p.array && p.type !== 'boolean' ? listOf(one) : one
+}
+
+/** A deep copy of plain data. Throws on what can't be copied, such as a function. */
+const copyOf = <T>(data: T): T => structuredClone(data)
+
+/** Whether a value is plain data, which is to say whether it can be copied. */
+function isPlainData(value: unknown): boolean {
+  try {
+    copyOf(value)
+    return true
+  } catch {
+    return false
+  }
 }
 
 export type Handler = (args: Args) => Outcome | Promise<Outcome>
