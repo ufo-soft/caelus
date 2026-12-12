@@ -134,12 +134,17 @@ function chord(mods: readonly string[], key: string): string {
 }
 
 /** Merge patch over defaults per canonical chord: a patched chord replaces the default whole, arguments
- *  included. UNBIND and unknown commands remove the chord. */
+ *  included. UNBIND, unknown commands, and entries that are neither a name nor a binding remove the chord. */
 export function resolve(defaults: Keymap, patch: Keymap, registry: Registry): Table {
   const merged = { ...canonicalized(defaults), ...canonicalized(patch) }
-  const bindings = Object.entries(merged).map(([chord, written]) => [chord, bindingOf(written)] as const)
+  const written = Object.entries(merged).filter(([, entry]) => typeof entry === 'string' || isBinding(entry))
+  const bindings = written.map(([chord, entry]) => [chord, bindingOf(entry)] as const)
   return new Map(bindings.filter(([, { command }]) => command !== UNBIND && registry.retrieve(command)))
 }
+
+// a layer's type is a promise the file behind it may not keep, so an entry is checked before it is read
+const isBinding = (entry: unknown): entry is Binding =>
+  isTable(entry) && typeof entry.command === 'string' && isTable(entry.args)
 
 /** Re-key a layer by canonical chord, dropping entries that don't parse. */
 function canonicalized(layer: Keymap): Keymap {

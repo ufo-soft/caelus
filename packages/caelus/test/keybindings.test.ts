@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { FAILED, Registry, ok } from '../src/core.js'
 import type { Args } from '../src/core.js'
 import { UNBIND, attach, canonical, chordOf, keybindings, parseKeymap, resolve } from '../src/keybindings.js'
-import type { Binding } from '../src/keybindings.js'
+import type { Binding, Keymap } from '../src/keybindings.js'
 
 /** A resolved binding, as a table holds it. */
 const bound = (command: string, args: Args = {}): Binding => ({ command, args })
@@ -268,6 +268,22 @@ describe('resolve', () => {
     const patch = { 'cmd+n': { command: UNBIND, args: {} }, 'cmd+w': { command: 'nope', args: { n: 1 } } }
 
     expect(resolve(defaults, patch, registry)).toEqual(new Map())
+  })
+
+  it('drops an entry that is neither a name nor a binding, as a layer read by another parser could hold', () => {
+    const layer = JSON.parse(
+      '{"cmd+a":null,"cmd+b":3,"cmd+c":{"args":{}},"cmd+d":{"command":"open","args":"x"},"cmd+w":"close"}',
+    ) as Keymap
+
+    expect(resolve(layer, {}, registry)).toEqual(new Map([['cmd+w', bound('close')]]))
+    // like a patch to an unknown command, a patch that is no binding still takes the chord from the default
+    expect(resolve({ 'cmd+n': 'open' }, JSON.parse('{"cmd+n":null}') as Keymap, registry)).toEqual(new Map())
+  })
+
+  it('drops a binding that arrives without arguments: only parseKeymap fills them in', () => {
+    const layer = JSON.parse('{"cmd+n":{"command":"open"}}') as Keymap
+
+    expect(resolve({}, layer, registry)).toEqual(new Map())
   })
 })
 
