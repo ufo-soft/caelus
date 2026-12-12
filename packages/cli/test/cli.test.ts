@@ -274,6 +274,35 @@ describe('cli', () => {
     expect(received[0]).toStrictEqual({ color: 'red', tags: ['a', 'b'], ids: [1, 2] })
   })
 
+  it('a list with a default: the default when left out, and a given list replaces it', async () => {
+    const received: Args[] = []
+    const registry = new Registry()
+    registry.register({
+      name: 'pick',
+      command: {
+        description: 'Pick things',
+        parameters: [
+          { ...ids, default: [9] },
+          { ...tags, default: ['x'] },
+        ],
+      },
+      handler: (args) => {
+        received.push(args)
+        return ok()
+      },
+    })
+
+    await cli(registry, ['pick'], 'app', io())
+    await cli(registry, ['pick', '--ids', '1', '2', '--tags', 'a', 'b'], 'app', io())
+    await cli(registry, ['pick', '--ids', '1', '--tags', 'a', '--ids', '2', '--tags', 'b'], 'app', io())
+
+    expect(received).toStrictEqual([
+      { ids: [9], tags: ['x'] },
+      { ids: [1, 2], tags: ['a', 'b'] },
+      { ids: [1, 2], tags: ['a', 'b'] },
+    ])
+  })
+
   it('a value outside the enum is a usage error naming the choices: exit 1, nothing invoked', async () => {
     const received: Args[] = []
     const t = io()
