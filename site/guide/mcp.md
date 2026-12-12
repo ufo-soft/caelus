@@ -41,21 +41,41 @@ of the tool's input schema:
   "inputSchema": {
     "type": "object",
     "properties": {
-      "text": { "type": "string", "description": "The todo text" }
+      "text": { "type": "string", "description": "The todo text" },
+      "priority": {
+        "type": "string",
+        "enum": ["low", "normal", "high"],
+        "default": "normal",
+        "description": "How urgent"
+      },
+      "tags": { "type": "array", "items": { "type": "string" }, "description": "Labels to file it under" }
     },
     "required": ["text"]
   }
 }
 ```
 
-| Parameter type | Schema field | Rules |
-|---|---|---|
-| `string` | `string` | Required. |
-| `integer` | `integer` | Required. Must be a whole number. |
-| `boolean` | `boolean` | Optional. `false` when absent. |
+| Parameter type | Schema field |
+|---|---|
+| `string` | `string` |
+| `integer` | `integer` |
+| `boolean` | `boolean`, with a default of `false` |
+| `json` | A field with a description and no type: any JSON value |
 
-The SDK validates the arguments against the schema before the handler runs. The rules match the
-[CLI](./cli.md)'s.
+The other fields of a parameter change the schema field:
+
+| Field | Effect |
+|---|---|
+| `optional` | The field is not in `required`, and the handler receives no arg under that name when it is left out. |
+| `default` | The field is not in `required` and carries the default, which the handler receives when it is left out. |
+| `enum` | The field lists its allowed strings as `enum`. |
+| `array` | The field is an `array` whose `items` have the parameter's type. |
+
+A field without `optional` or `default` is required. A `boolean` with `default: true` has that
+default in place of `false`.
+
+The SDK validates the arguments against the schema before the handler runs, and drops any argument
+the schema does not name. The rules match the [CLI](./cli.md)'s.
 
 ## Results
 
@@ -68,7 +88,7 @@ Invalid arguments and a handler that throws also come back as results marked `is
 message as the text. For the `add` command above:
 
 ```json
-{ "content": [{ "type": "text", "text": "[\"write the docs\"]" }] }
+{ "content": [{ "type": "text", "text": "[{\"text\":\"write the docs\",\"priority\":\"normal\",\"tags\":[\"docs\"]}]" }] }
 { "content": [{ "type": "text", "text": "text must be a non-empty string" }], "isError": true }
 ```
 

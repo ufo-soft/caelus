@@ -7,13 +7,28 @@ returns an outcome. The registry holds the registrations and dispatches to them 
 
 ## Parameters
 
-Each parameter has a `name`, a `type`, and a `description`. The type is `'string'`, `'integer'`, or
-`'boolean'`.
+Each parameter has a `name`, a `type`, and a `description`. Four more fields are optional:
 
-The registry does not check args against the parameters. A handler receives whatever the caller
-passed, typed as `Readonly<Record<string, unknown>>`, and checks what it uses. The [CLI](./cli.md)
-and [MCP](./mcp.md) surfaces do validate: they build their options and input schemas from the
-parameters. A [key chord](./keybindings.md) passes `{}`.
+<<< @/snippets/parameters.ts
+
+| Field | Says |
+|---|---|
+| `type` | `'string'`, `'integer'`, `'boolean'`, or `'json'`. A `json` arg is any JSON value. |
+| `optional` | The arg may be left out. |
+| `default` | The value the CLI and MCP surfaces pass when the arg is left out. A parameter with a default is optional. |
+| `enum` | The values a `string` arg may take. |
+| `array` | The arg is a list of `type`. |
+
+A parameter is required unless it is optional or has a default. A `boolean` always has a default:
+`false`, unless `default` says `true`.
+
+`enum` applies to a `string`, and `array` to every type but `boolean`. On any other type they are
+ignored.
+
+The registry does not check args against the parameters, and it does not fill in a default. A handler
+receives whatever the caller passed, typed as `Readonly<Record<string, unknown>>`, and checks what it
+uses. The [CLI](./cli.md) and [MCP](./mcp.md) surfaces do both: they build their options and input
+schemas from the parameters. A [key chord](./keybindings.md) passes the args its binding carries.
 
 ## Outcomes
 

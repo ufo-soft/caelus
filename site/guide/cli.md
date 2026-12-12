@@ -17,7 +17,13 @@ Each run below is a separate process:
 
 ```txt
 $ todo add --text 'write the docs'
-["write the docs"]
+[{"text":"write the docs","priority":"normal","tags":[]}]
+
+$ todo add --text 'ship it' --priority high --tags docs site
+[{"text":"ship it","priority":"high","tags":["docs","site"]}]
+
+$ todo add --text 'ship it' --priority urgent
+error: option '--priority <value>' argument 'urgent' is invalid. Allowed choices are low, normal, high.
 
 $ todo remove --index 3
 no todo at 3
@@ -33,11 +39,34 @@ error: required option '--text <value>' not specified
 
 Each parameter becomes an option named after it, as written: a parameter `dryRun` is `--dryRun`.
 
-| Parameter type | Option | Rules |
+| Parameter type | Option | Value |
 |---|---|---|
-| `string` | `--name <value>` | Required. |
-| `integer` | `--name <value>` | Required. Must be a whole number, checked before the handler runs. |
-| `boolean` | `--name` | Optional. `false` when absent. |
+| `string` | `--name <value>` | The text as given. |
+| `integer` | `--name <value>` | A whole number, checked before the handler runs. |
+| `json` | `--name <value>` | Any JSON, written inline and parsed before the handler runs. |
+| `boolean` | `--name` | `true` when present, `false` when absent. |
+
+The other fields of a parameter change the option:
+
+| Field | Effect |
+|---|---|
+| `optional` | The option may be left out, and the handler receives no arg under that name. |
+| `default` | The option may be left out, and the handler receives the default. |
+| `enum` | The value has to be one of the listed strings. |
+| `array` | The option is `--name <value...>` and takes several values. |
+
+An option without `optional` or `default` is required.
+
+A list is written as several values after the option, or by repeating the option. Both give the
+same list:
+
+```txt
+$ todo add --text 'ship it' --tags docs site
+$ todo add --text 'ship it' --tags docs --tags site
+```
+
+A `boolean` with `default: true` becomes `--no-name`. The arg is `true` when the option is absent and
+`false` when it is present.
 
 ## Output
 
@@ -61,9 +90,12 @@ Usage: todo add [options]
 Add a todo
 
 Options:
-  --text <value>  The todo text
-  --top           Put it first (default: false)
-  -h, --help      display help for command
+  --text <value>      The todo text
+  --priority <value>  How urgent (choices: "low", "normal", "high", default:
+                      "normal")
+  --tags <value...>   Labels to file it under
+  --top               Put it first (default: false)
+  -h, --help          display help for command
 ```
 
 ## Output streams

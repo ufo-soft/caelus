@@ -34,6 +34,10 @@ classDiagram
         +string name
         +ParameterType type
         +string description
+        +string[] enum?
+        +boolean array?
+        +boolean optional?
+        +unknown default?
     }
 
     class ParameterType {
@@ -41,6 +45,7 @@ classDiagram
         'string'
         'integer'
         'boolean'
+        'json'
     }
 
     class Outcome {

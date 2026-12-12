@@ -2,3 +2,4 @@
 "ctrl+alt+n" = "newTodo"
 "cmd+k" = "unbind"
 "cmd+/" = "search"
+"cmd+shift+n" = { command = "newTodo", args = { priority = "low" } }

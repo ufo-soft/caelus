@@ -1,7 +1,7 @@
 import { Registry, failed, ok } from '@ufo-soft/caelus'
 import { cli } from '@ufo-soft/caelus-cli'
 
-const todos: string[] = []
+const todos: unknown[] = []
 const registry = new Registry()
 
 registry.register([
@@ -11,13 +11,22 @@ registry.register([
       description: 'Add a todo',
       parameters: [
         { name: 'text', type: 'string', description: 'The todo text' },
+        {
+          name: 'priority',
+          type: 'string',
+          enum: ['low', 'normal', 'high'],
+          default: 'normal',
+          description: 'How urgent',
+        },
+        { name: 'tags', type: 'string', array: true, optional: true, description: 'Labels to file it under' },
         { name: 'top', type: 'boolean', description: 'Put it first' },
       ],
     },
-    handler: ({ text, top }) => {
+    handler: ({ text, priority, tags = [], top }) => {
       if (typeof text !== 'string') return failed('text must be a string')
-      if (top) todos.unshift(text)
-      else todos.push(text)
+      const todo = { text, priority, tags }
+      if (top) todos.unshift(todo)
+      else todos.push(todo)
       return ok(todos)
     },
   },

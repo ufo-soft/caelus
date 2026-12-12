@@ -32,8 +32,9 @@ import { mcp } from '@ufo-soft/caelus-mcp'
 await mcp(registry, { name: 'todo', version: '1.0.0' }).connect(transport)
 ```
 
-- `string` and `integer` parameters are required; `boolean` is optional and false by default. The
-  same rules as `@ufo-soft/caelus-cli`.
+- A parameter is a required field unless it is `optional` or has a `default`; a `boolean` is false
+  by default. An `enum` and an `array` appear in the schema as such, and a `json` parameter takes
+  any value. The same rules as `@ufo-soft/caelus-cli`.
 - An `ok` outcome is one text block: its data as a string or JSON, or `ok` when there is none.
 - A `failed` outcome is its reason, marked as an error.
 

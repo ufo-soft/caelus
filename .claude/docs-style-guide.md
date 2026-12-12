@@ -61,7 +61,7 @@ think there are two things.
 |---|---|---|
 | registry | a `Registry`: commands by name, and `invoke` | dispatcher, bus, store |
 | command | a `Command`: a description and its parameters | action, operation, task |
-| registration | a `Registration`: a name, a command, a handler | entry, binding |
+| registration | a `Registration`: a name, a command, a handler | entry, record |
 | handler | the function that runs a command | callback, listener, executor |
 | parameter | one declared input of a command | argument (that's the value) |
 | args | the values passed to `invoke` | params, payload, input |
@@ -69,8 +69,9 @@ think there are two things.
 | surface | anything that dispatches through the registry: keys, buttons, CLI, MCP | interface, frontend, channel |
 | forwarder | a registration from `forward` that sends the call to another process | proxy, stub, bridge |
 | chord | a key combination in canonical form, `cmd+shift+n` | shortcut, hotkey, keybinding |
-| keymap | an object of chord to command name | bindings, shortcuts |
-| table | the resolved `Map` of chord to command name | lookup, index |
+| keymap | an object of chord to command name or binding | bindings, shortcuts |
+| binding | a `Binding`: a command and the args to invoke it with | mapping, shortcut |
+| table | the resolved `Map` of chord to binding | lookup, index |
 
 Code identifiers go in backticks: `Registry`, `invoke`, `ok()`. The concept in prose is lowercase
 and unformatted: "the registry".

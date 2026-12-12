@@ -10,7 +10,19 @@ pressed chord maps to.
 and returns a function that removes it. To listen on another element, pass it to `attach`.
 
 When the pressed chord is in the table, the listener calls `preventDefault()` on the event and
-invokes the command with `{}` as args. A command bound to a chord gets no args.
+invokes the command with the binding's args.
+
+## Bindings
+
+A keymap maps each chord to a command name, or to a binding: the command and the args to invoke it
+with. In the defaults above, `cmd+n` invokes `newTodo` with no args, and `cmd+shift+n` invokes it
+with `{ priority: 'high' }`.
+
+A command name is the short way to write a binding with no args. The table holds every entry as a
+`Binding`, `{ command, args }`.
+
+A binding's args are not checked against the command's parameters, and a parameter's default is not
+filled in. The handler receives the args as the keymap wrote them.
 
 ## The user keymap
 
@@ -19,10 +31,13 @@ fetch, a value from storage.
 
 <<< @/snippets/keymap.toml
 
-The `[bindings]` table maps chords to command names. It is a patch over the defaults: a chord in
-both takes the user's command, and a chord only in the defaults stays. A chord mapped to `unbind`
-is removed. Values that are not strings are ignored, and a document with no `[bindings]` table is
-an empty patch.
+The `[bindings]` table maps chords to command names or bindings. It is a patch over the defaults: a
+chord in both takes the user's entry whole, args included, and a chord only in the defaults stays. A
+chord mapped to `unbind` is removed.
+
+A binding is an inline table with a `command` and a table of `args`. Leaving `args` out means no
+args. An entry that is neither a command name nor a binding is ignored, and a document with no
+`[bindings]` table is an empty patch.
 
 ## Reloading
 
@@ -31,7 +46,12 @@ an empty patch.
 With the keymap above, the resolved table is:
 
 ```txt
-[ [ 'cmd+n', 'newTodo' ], [ 'ctrl+alt+n', 'newTodo' ], [ 'cmd+/', 'search' ] ]
+[
+  [ 'cmd+n', { command: 'newTodo', args: {} } ],
+  [ 'cmd+shift+n', { command: 'newTodo', args: { priority: 'low' } } ],
+  [ 'ctrl+alt+n', { command: 'newTodo', args: {} } ],
+  [ 'cmd+/', { command: 'search', args: {} } ]
+]
 ```
 
 The handle starts on the defaults alone. `reload()` reads the source, parses it, and swaps in the
@@ -42,7 +62,7 @@ The table is resolved against the registry when it is built: at creation, and on
 chord whose command is not registered at that moment is dropped. Register commands before calling
 `keybindings`, and reload after registering more.
 
-`kb.table` is the current table, a `Map` of chord to command name. A reload replaces it and never
+`kb.table` is the current table, a `Map` of chord to binding. A reload replaces it and never
 changes it in place.
 
 ## Chords
