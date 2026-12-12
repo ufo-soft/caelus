@@ -1,7 +1,7 @@
 import { Command, CommanderError, InvalidArgumentError, Option } from 'commander'
 
 import { FAILED, render } from '@ufo-soft/caelus'
-import type { Args, Parameter, Registration, Registry } from '@ufo-soft/caelus'
+import type { Args, Parameter, ParameterType, Registration, Registry } from '@ufo-soft/caelus'
 
 /** Where the CLI writes. Defaults to the process streams; tests hand in collectors. */
 export interface Io {
@@ -75,15 +75,19 @@ const parameterName = (option: Option): string => (option.negate ? option.name()
 
 type Parse = (raw: string, previous: unknown) => unknown
 
-const PARSE: Partial<Record<Parameter['type'], (raw: string) => unknown>> = { integer, json }
+const PARSE: Partial<Record<ParameterType, (raw: string) => unknown>> = { integer, json }
 
 /** What turns one raw token into the parameter's value; nothing for text, which is already its value. */
 function parserOf({ type, array, default: fallback }: Parameter): Parse | undefined {
   const one = PARSE[type]
   if (!one || !array) return one
-  // A custom parser replaces commander's own collecting, and the first `previous` it hands over is the default.
-  return (raw, previous) => [...(Array.isArray(previous) && previous !== fallback ? previous : []), one(raw)]
+  return (raw, previous) => [...collected(previous, fallback), one(raw)]
 }
+
+/** The values a list option has taken so far. A custom parser replaces commander's own collecting, and
+ *  the first `previous` it hands over is the default, which a given list replaces. */
+const collected = (previous: unknown, fallback: unknown): unknown[] =>
+  Array.isArray(previous) && previous !== fallback ? previous : []
 
 function integer(raw: string): number {
   if (!/^-?\d+$/.test(raw) || !Number.isSafeInteger(Number(raw))) throw new InvalidArgumentError('expected an integer')

@@ -11,7 +11,7 @@ import type { Readable, Writable } from 'node:stream'
 import { z } from 'zod/v4'
 
 import { OK, render } from '@ufo-soft/caelus'
-import type { Args, Outcome, Parameter, Registry } from '@ufo-soft/caelus'
+import type { Args, Outcome, Parameter, ParameterType, Registry } from '@ufo-soft/caelus'
 
 /** Exposes the registry as an MCP server named for the app: one tool per command, all derived. Returns
  *  the SDK's server so the app can connect whatever transport it has; for the spawned-process case, stdio(). */
@@ -92,7 +92,7 @@ export function shapeOf(parameters: readonly Parameter[]): Record<string, z.ZodT
 }
 
 // json is any value: a schema of the JSON types would be advertised as a recursive definition per parameter
-const ONE: Record<Parameter['type'], z.ZodType> = {
+const ONE: Record<ParameterType, z.ZodType> = {
   string: z.string(),
   integer: z.number().int(),
   boolean: z.boolean(),

@@ -94,7 +94,7 @@ Use types to make a wrong *program* fail to compile, not to re-describe what the
 **Leave it as data** when the runtime validates it anyway:
 
 - A chord is a `string`. `canonical` decides whether it is a good one, and that check must exist for the config-file path regardless. A template-literal type that parses chords at compile time duplicates it for free marginal value and real reading cost.
-- A keymap is `Record<string, string | Binding>`. A tombstone is the string `'unbind'`.
+- A keymap is `Record<string, KeymapEntry>`, where a `KeymapEntry` is `string | Binding`. A tombstone is the string `'unbind'`.
 - No nominal wrappers (`Key`, `Chord` classes) for values that are just strings. TypeScript is structural; the wrapper buys nothing and costs an unwrap at every use.
 
 Prefer a two-case or discriminated union over a bag of optional fields. Avoid `any`; take `unknown` and narrow.
