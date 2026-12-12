@@ -46,8 +46,10 @@ export function render(data: unknown): string {
 }
 
 /** Args checked against a command's parameters, with defaults filled in, as a copy the handler owns. An
- *  arg left out stays out unless its parameter has a default. A failure names every problem. */
+ *  arg left out stays out unless its parameter has a default. A failure names every problem, and args
+ *  that are no object at all are one. */
 export function validate(parameters: readonly Parameter[], args: Args): Outcome<Args> {
+  if (typeof args !== 'object' || args === null || Array.isArray(args)) return failed('args: expected an object')
   const misfits = parameters.map((p) => problemOf(p, valueOf(p, args))).filter((problem) => problem !== undefined)
   const problems = [...strangers(parameters, args), ...misfits]
   return problems.length > 0 ? failed(problems.join('; ')) : ok(filled(parameters, args))
@@ -101,8 +103,9 @@ const oneOf = (choices: readonly string[]): Check => ({
   expected: `one of ${choices.join(', ')}`,
 })
 
+// spread before testing: every() skips a hole in a list, and a hole is no member
 const listOf = (member: Check): Check => ({
-  fits: (value) => Array.isArray(value) && value.every(member.fits),
+  fits: (value) => Array.isArray(value) && [...value].every((one) => member.fits(one)),
   expected: `a list, each ${member.expected}`,
 })
 

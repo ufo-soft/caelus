@@ -64,9 +64,11 @@ export function optionOf(parameter: Parameter): Option {
 }
 
 /** Parsed values back under their parameter names, leaving out any that has none. An option's
- *  attributeName() is the camelCased key commander stores the value under. */
+ *  attributeName() is the camelCased key commander stores the value under. A value is read from the
+ *  parsed values' own keys, so an option named like something every object inherits can be absent. */
 export function argsOf(options: readonly Option[], opts: OptionValues): Args {
-  const entries = options.map((option) => [parameterName(option), opts[option.attributeName()]])
+  const given = (key: string): unknown => (Object.hasOwn(opts, key) ? opts[key] : undefined)
+  const entries = options.map((option) => [parameterName(option), given(option.attributeName())])
   return Object.fromEntries(entries.filter(([, value]) => value !== undefined))
 }
 

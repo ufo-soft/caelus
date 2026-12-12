@@ -216,6 +216,12 @@ describe('argsOf', () => {
 
     expect(argsOf(options, { text: 'milk', note: undefined })).toStrictEqual({ text: 'milk' })
   })
+
+  it('reads a value from the parsed values themselves, not from what every object inherits', () => {
+    const inherited: Parameter = { name: 'constructor', type: 'string', description: 'A format', optional: true }
+
+    expect(argsOf([optionOf(inherited)], {})).toStrictEqual({})
+  })
 })
 
 describe('cli', () => {

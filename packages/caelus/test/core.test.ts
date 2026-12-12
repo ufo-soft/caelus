@@ -285,6 +285,13 @@ describe('validate', () => {
     expect(validate([ids], { ids: [1, 'x'] })).toEqual(failed('ids: expected a list, each an integer'))
   })
 
+  it('a list with a hole in it does not fit', () => {
+    const holed: number[] = [1]
+    holed[2] = 2
+
+    expect(validate([ids], { ids: holed })).toEqual(failed('ids: expected a list, each an integer'))
+  })
+
   it('json takes any value, null included', () => {
     for (const value of [{ w: 390 }, [1, null], 'text', 0, false, null]) {
       expect(validate([meta], { meta: value })).toStrictEqual(ok({ meta: value }))
@@ -326,5 +333,11 @@ describe('validate', () => {
     const inherited: Parameter = { name: 'toString', type: 'string', description: 'A format', optional: true }
 
     expect(validate([inherited], {})).toStrictEqual(ok({}))
+  })
+
+  it('args that are no object are a failed outcome, not a throw', () => {
+    for (const args of [null, undefined, 5, 'abc', ['a']]) {
+      expect(validate([note], args as unknown as Args)).toEqual(failed('args: expected an object'))
+    }
   })
 })
