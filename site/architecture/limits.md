@@ -34,6 +34,9 @@ What Caelus does not do, as of this version.
 - A list on the CLI is space-separated or written by repeating the option. There is no
   comma-separated form, and no way to pass an empty list: an option given no values is a usage
   error. MCP accepts `[]`.
+- On the CLI, a list member that starts with a dash and a letter is read as an option: `--tags a -b`
+  is a usage error. Give that member with its own option and an equals sign, `--tags a --tags=-b`.
+  A negative number is not affected. MCP takes such a member as it is.
 - A `json` value on the CLI is inline text. It cannot be read from a file or from stdin.
 - The CLI cannot pass `null` as a `json` value: `--details null` reaches the handler as an empty
   string. MCP passes `null` as it is.
