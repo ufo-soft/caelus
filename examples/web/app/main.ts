@@ -40,17 +40,21 @@ const send: Send = async (name, args) => {
   }
 }
 
-// Requests overlap under key repeat and answers can land out of order: only the latest renders.
-let latest = 0
+const refresh = () => counter.current().then(render, (error) => log(`current: ${reason(error)}`))
+
+// Requests overlap under key repeat, and the server applies and answers them in its own order, so no
+// single answer is reliably the count. When none is outstanding, the page asks for the count itself.
+let pending = 0
 
 const registry = new Registry()
 
 registry.register(
   forward(commands, async (name, args) => {
-    const request = ++latest
+    pending++
     const outcome = await send(name, args)
+    pending--
     log(outcome.kind === OK ? name : `${name}: ${outcome.reason}`)
-    if (outcome.kind === OK && request === latest) render(outcome.data)
+    if (pending === 0) void refresh()
     return outcome
   }),
 )
@@ -118,4 +122,4 @@ $('reload').onclick = async () => {
 }
 
 renderTable()
-counter.current().then(render, (error) => log(`current: ${reason(error)}`))
+void refresh()
