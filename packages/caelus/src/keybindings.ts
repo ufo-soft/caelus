@@ -1,6 +1,6 @@
 import { parse } from 'smol-toml'
 
-import { FAILED, Registry, Outcome, ok, failed } from './core.js'
+import { FAILED, OK, Registry, Outcome, ok, failed, validate } from './core.js'
 import type { Args } from './core.js'
 
 /** What a chord does: the command to invoke and the args to invoke it with. */
@@ -15,7 +15,7 @@ export type KeymapEntry = string | Binding
 /** A config layer: chord to entry. Defaults and the user patch are both one of these. */
 export type Keymap = Record<string, KeymapEntry>
 
-/** Canonical chord to binding, after merging the layers and dropping unbinds and unknown commands. */
+/** Canonical chord to binding, after merging the layers and dropping unbinds and bindings that can't run. */
 export type Table = ReadonlyMap<string, Binding>
 
 /** The tombstone value: binding a chord to this removes it from the resolved table. */
@@ -139,11 +139,19 @@ function chord(mods: readonly string[], key: string): string {
 }
 
 /** Merge patch over defaults per canonical chord: a patched chord replaces the default whole, args
- *  included. UNBIND, unknown commands, and values that are neither a name nor a binding remove the chord. */
+ *  included. UNBIND, a value that is neither a name nor a binding, and a binding its command would
+ *  refuse (unknown, or args that don't fit) remove the chord. */
 export function resolve(defaults: Keymap, patch: Keymap, registry: Registry): Table {
   const merged = { ...canonicalized(defaults), ...canonicalized(patch) }
   const bindings = Object.entries(definedValues(merged, bindingOf))
-  return new Map(bindings.filter(([, { command }]) => command !== UNBIND && registry.retrieve(command)))
+  return new Map(bindings.filter(([, binding]) => invocable(binding, registry)))
+}
+
+/** Whether a press could reach the handler: the command is registered and the args fit its parameters.
+ *  A binding's args never change, so one that fits when the table is built fits at every press. */
+function invocable({ command, args }: Binding, registry: Registry): boolean {
+  const registration = command === UNBIND ? undefined : registry.retrieve(command)
+  return registration !== undefined && validate(registration.command.parameters, args).kind === OK
 }
 
 /** Re-key a layer by canonical chord, dropping entries that don't parse. */

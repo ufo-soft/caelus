@@ -23,12 +23,14 @@ A command name is the short way to write a binding with no args. The table holds
 
 In a keymap object, a binding always carries `args`. One without them is dropped.
 
-A binding's args are [checked](./commands.md#checking) when the chord is pressed, as on any invoke: a
-parameter's default is filled in, and args that don't fit never reach the handler. They are not
-checked when the keymap loads.
+A binding's args are [checked](./commands.md#checking) against the command's parameters when the
+table is built. A binding whose args don't fit is dropped. That includes a command name alone, when
+the command has a required parameter.
 
-The listener does not report the outcome of an invoke. A binding whose args don't fit does nothing
-when pressed.
+The table holds the args as the keymap wrote them. A parameter's default is filled in when the chord
+is pressed.
+
+The listener does not report the outcome of an invoke.
 
 ## The user keymap
 
@@ -65,7 +67,8 @@ new table. A source that throws, or text that does not parse, is a failed outcom
 table stays, and the reason says what went wrong. When reloads overlap, the latest one wins.
 
 The table is resolved against the registry when it is built: at creation, and on each reload. A
-chord whose command is not registered at that moment is dropped. Register commands before calling
+chord whose command is not registered at that moment is dropped, and so is one whose args the
+command would refuse. Register commands before calling
 `keybindings`, and reload after registering more.
 
 `kb.table` is the current table, a `Map` of chord to binding. A reload replaces it and never

@@ -222,7 +222,21 @@ describe('parseKeymap', () => {
 })
 
 describe('resolve', () => {
-  const registry = registryOf(['open', 'close'])
+  const registry = registryOf(['close'])
+  registry.register([
+    { name: 'open', command: { description: 'open', parameters: openParameters }, handler: () => ok() },
+    {
+      name: 'jump',
+      command: {
+        description: 'jump',
+        parameters: [
+          { name: 'line', type: 'integer', description: 'Where to' },
+          { name: 'mode', type: 'string', description: 'How', default: 'top' },
+        ],
+      },
+      handler: () => ok(),
+    },
+  ])
 
   it('keeps defaults when there is no patch', () => {
     expect(resolve({ 'cmd+n': 'open' }, {}, registry)).toEqual(new Map([['cmd+n', bound('open')]]))
@@ -264,10 +278,34 @@ describe('resolve', () => {
   })
 
   it('a patch replaces a default whole: its arguments are not merged into the default’s', () => {
-    const defaults = { 'cmd+n': { command: 'open', args: { path: 'a.txt', pinned: true } } }
+    const defaults = { 'cmd+n': { command: 'open', args: { path: 'a.txt', lines: [3] } } }
     const table = resolve(defaults, { 'cmd+n': { command: 'open', args: { path: 'b.txt' } } }, registry)
 
     expect(table.get('cmd+n')).toStrictEqual(bound('open', { path: 'b.txt' }))
+  })
+
+  it('drops a binding whose arguments its command would refuse', () => {
+    const defaults = {
+      'cmd+1': { command: 'open', args: { path: 3 } },
+      'cmd+2': { command: 'open', args: { file: 'a.txt' } },
+      'cmd+3': { command: 'close', args: { force: true } },
+      'cmd+4': 'jump',
+      'cmd+n': { command: 'open', args: { path: 'a.txt' } },
+    }
+
+    expect(resolve(defaults, {}, registry)).toEqual(new Map([['cmd+n', bound('open', { path: 'a.txt' })]]))
+  })
+
+  it('like a patch to an unknown command, a patch with refused arguments still takes the chord from the default', () => {
+    const patch = { 'cmd+n': { command: 'open', args: { path: 3 } } }
+
+    expect(resolve({ 'cmd+n': 'open' }, patch, registry)).toEqual(new Map())
+  })
+
+  it('keeps arguments as written: a default is filled in at the press, not in the table', () => {
+    const table = resolve({ 'cmd+j': { command: 'jump', args: { line: 3 } } }, {}, registry)
+
+    expect(table.get('cmd+j')).toStrictEqual(bound('jump', { line: 3 }))
   })
 
   it('unbind and unknown commands remove a chord in either spelling', () => {
