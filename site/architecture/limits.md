@@ -4,10 +4,10 @@ What Caelus does not do, as of this version.
 
 ## Commands
 
-- The registry does not validate args against parameters. Handlers check their own args. The CLI
-  and MCP surfaces validate before the handler runs; a key chord, a button, and a forwarder do not.
-- A parameter's `default` is filled in by the CLI and MCP surfaces only. A key chord, a button, or a
-  forwarder that leaves the arg out passes nothing for it.
+- The registry checks the shape of args: that a required one is there, its type, its `enum`, and the
+  members of a list. It does not check what a value means. A handler checks that itself.
+- The check runs when a command is invoked, and the types do not record it. A handler's args are
+  typed `unknown`, and it casts what it reads.
 - A `json` parameter is any JSON value. Its structure is not described to an MCP host or in the
   CLI's help, and no surface checks that structure. The CLI checks only that the text parses.
 - `enum` on a type other than `string`, and `array` on a `boolean`, are accepted and ignored.
@@ -22,8 +22,10 @@ What Caelus does not do, as of this version.
 - `alt` chords are read by physical key position on a US layout.
 - The table resolves against the registry when it is built. Commands registered later need a
   `reload()`.
-- A binding's args are not checked against the command's parameters when the table is built or when
-  the chord is pressed.
+- A binding that cannot run is dropped from the table without a report: an unregistered command, or
+  args that don't fit its parameters. `reload()` returns the table, and what is missing from it was
+  dropped.
+- The listener does not report the outcome of an invoke.
 
 ## CLI and MCP
 
@@ -33,6 +35,8 @@ What Caelus does not do, as of this version.
   comma-separated form, and no way to pass an empty list: an option given no values is a usage
   error. MCP accepts `[]`.
 - A `json` value on the CLI is inline text. It cannot be read from a file or from stdin.
+- The CLI cannot pass `null` as a `json` value: `--details null` reaches the handler as an empty
+  string. MCP passes `null` as it is.
 - A parameter whose name starts with `no-` cannot be a CLI option, whatever its type: the CLI reads
   `--no-name` as turning `name` off. `cli()` rejects with an error that names the parameter. MCP
   takes the same parameter as it is.

@@ -42,8 +42,17 @@ arrives:
 
 <<< @/snippets/forward-server.ts
 
-The receiving end is a trust boundary. Check the shape of what arrives before invoking, as above.
-The registry checks only that the name exists: the handlers check their own args.
+The receiving end is a trust boundary. Check that a name arrived before invoking, as above; the
+snippet passes `{}` when no args arrived. The registry checks the rest: that the name exists, that
+the args are an object, and that they fit the command's parameters. What the args mean is for the
+handlers to check.
+
+A forwarder is invoked like any registration, so the sending registry checks the args and fills in
+defaults before it calls `send`. The receiving registry checks them again.
+
+Both processes hold the same descriptions. A sender whose descriptions are ahead of the receiver's
+is refused: the receiver rejects an arg it has no parameter for, and that includes a default the
+sender filled in.
 
 An outcome is plain data, so it crosses the boundary as JSON. Data a handler returns has to survive
 that trip: no functions, class instances, or `Date` objects that the other side expects back as

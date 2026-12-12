@@ -230,6 +230,19 @@ describe('mcp', () => {
     expect(received).toEqual([])
   })
 
+  it('an argument no parameter describes is an error naming it, advertised as such, and never reaches the handler', async () => {
+    const received: Args[] = []
+    const client = await connected(registryOf(received))
+
+    const result = await client.callTool({ name: 'add', arguments: { text: 'milk', count: 2, colour: 'red' } })
+    const { tools } = await client.listTools()
+
+    expect(result.isError).toBe(true)
+    expect(JSON.stringify(result.content)).toContain('colour')
+    expect(received).toEqual([])
+    expect(tools[0].inputSchema).toMatchObject({ additionalProperties: false })
+  })
+
   it('an empty registry still answers tools/list', async () => {
     expect((await (await connected(new Registry())).listTools()).tools).toEqual([])
   })

@@ -1,5 +1,5 @@
 // One process: the counter, the registry, and both surfaces all live in the page.
-import { OK, Registry, bind, failed, ok } from '@ufo-soft/caelus'
+import { FAILED, OK, Registry, bind, ok, validate } from '@ufo-soft/caelus'
 import type { Registration } from '@ufo-soft/caelus'
 import { keybindings } from '@ufo-soft/caelus/keybindings'
 
@@ -21,16 +21,11 @@ const log = (line: string) => {
 
 let count = 0
 
-const isWhole = (value: unknown): value is number => Number.isInteger(value)
+// invoke checks args against the descriptions and fills in their defaults before a handler runs,
+// whichever surface they came from. So a handler reads its args as the description declares them.
+const adjust = (by: number) => ok((count += by))
 
-// Nothing checks args on the way to a handler or fills in a parameter's default: a button passes
-// none, and a key binding passes whatever the keymap wrote. So the handlers check for themselves.
-const adjust = (sign: 1 | -1, by: unknown = 1) =>
-  isWhole(by) ? ok((count += sign * by)) : failed('by must be a whole number')
-
-const step = (amounts: unknown, direction: unknown = 'up') => {
-  if (!Array.isArray(amounts) || !amounts.every(isWhole)) return failed('amounts must be a list of whole numbers')
-  if (direction !== 'up' && direction !== 'down') return failed('direction must be up or down')
+const step = (amounts: readonly number[], direction: string) => {
   const total = amounts.reduce((sum, amount) => sum + amount, 0)
   return ok((count += direction === 'down' ? -total : total))
 }
@@ -50,10 +45,10 @@ const registry = new Registry()
 
 registry.register(
   bind(commands, {
-    increment: ({ by }) => adjust(1, by),
-    decrement: ({ by }) => adjust(-1, by),
+    increment: ({ by }) => adjust(by as number),
+    decrement: ({ by }) => adjust(-(by as number)),
     reset: () => ok((count = 0)),
-    step: ({ amounts, direction }) => step(amounts, direction),
+    step: ({ amounts, direction }) => step(amounts as number[], direction as string),
   }).map(reacting),
 )
 
@@ -68,12 +63,20 @@ registry.register({
 
 // --- surface 1: buttons, generated from the registry -------------------------
 
+// A button passes no args. When the command needs some, the registry refuses the invoke before any
+// handler runs, and the handlers are where this page reacts. So the button says why itself.
+const press = (r: Registration) => {
+  const checked = validate(r.command.parameters, {})
+  if (checked.kind === FAILED) log(`${r.name}: ${checked.reason}`)
+  else void registry.invoke(r.name, {})
+}
+
 $('buttons').replaceChildren(
   ...registry.all().map((r) =>
     Object.assign(document.createElement('button'), {
       textContent: r.name,
       title: r.command.description,
-      onclick: () => registry.invoke(r.name, {}),
+      onclick: () => press(r),
     }),
   ),
 )

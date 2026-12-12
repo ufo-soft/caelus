@@ -22,8 +22,8 @@ registry.register({
     parameters: [{ name: 'text', type: 'string', description: 'The todo text' }],
   },
   handler: ({ text }) => {
-    if (typeof text !== 'string') return failed('text must be a string')
-    store.add(text)
+    if (text === '') return failed('text must not be empty')
+    store.add(text as string)
     return ok()
   },
 })

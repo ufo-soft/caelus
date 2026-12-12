@@ -1,12 +1,18 @@
 import { describe, expect, it } from 'vitest'
 
 import { FAILED, Registry, ok } from '../src/core.js'
-import type { Args } from '../src/core.js'
+import type { Args, Parameter } from '../src/core.js'
 import { UNBIND, attach, canonical, chordOf, keybindings, parseKeymap, resolve } from '../src/keybindings.js'
 import type { Binding, Keymap } from '../src/keybindings.js'
 
 /** A resolved binding, as a table holds it. */
 const bound = (command: string, args: Args = {}): Binding => ({ command, args })
+
+/** What `open` takes in the tests that bind it with args. */
+const openParameters: Parameter[] = [
+  { name: 'path', type: 'string', description: 'The file', optional: true },
+  { name: 'lines', type: 'integer', description: 'Which lines', array: true, optional: true },
+]
 
 /** Captures the keydown listener so a test can fire events at it. */
 function target() {
@@ -216,7 +222,21 @@ describe('parseKeymap', () => {
 })
 
 describe('resolve', () => {
-  const registry = registryOf(['open', 'close'])
+  const registry = registryOf(['close'])
+  registry.register([
+    { name: 'open', command: { description: 'open', parameters: openParameters }, handler: () => ok() },
+    {
+      name: 'jump',
+      command: {
+        description: 'jump',
+        parameters: [
+          { name: 'line', type: 'integer', description: 'Where to' },
+          { name: 'mode', type: 'string', description: 'How', default: 'top' },
+        ],
+      },
+      handler: () => ok(),
+    },
+  ])
 
   it('keeps defaults when there is no patch', () => {
     expect(resolve({ 'cmd+n': 'open' }, {}, registry)).toEqual(new Map([['cmd+n', bound('open')]]))
@@ -258,10 +278,34 @@ describe('resolve', () => {
   })
 
   it('a patch replaces a default whole: its arguments are not merged into the default’s', () => {
-    const defaults = { 'cmd+n': { command: 'open', args: { path: 'a.txt', pinned: true } } }
+    const defaults = { 'cmd+n': { command: 'open', args: { path: 'a.txt', lines: [3] } } }
     const table = resolve(defaults, { 'cmd+n': { command: 'open', args: { path: 'b.txt' } } }, registry)
 
     expect(table.get('cmd+n')).toStrictEqual(bound('open', { path: 'b.txt' }))
+  })
+
+  it('drops a binding whose arguments its command would refuse', () => {
+    const defaults = {
+      'cmd+1': { command: 'open', args: { path: 3 } },
+      'cmd+2': { command: 'open', args: { file: 'a.txt' } },
+      'cmd+3': { command: 'close', args: { force: true } },
+      'cmd+4': 'jump',
+      'cmd+n': { command: 'open', args: { path: 'a.txt' } },
+    }
+
+    expect(resolve(defaults, {}, registry)).toEqual(new Map([['cmd+n', bound('open', { path: 'a.txt' })]]))
+  })
+
+  it('like a patch to an unknown command, a patch with refused arguments still takes the chord from the default', () => {
+    const patch = { 'cmd+n': { command: 'open', args: { path: 3 } } }
+
+    expect(resolve({ 'cmd+n': 'open' }, patch, registry)).toEqual(new Map())
+  })
+
+  it('keeps arguments as written: a default is filled in at the press, not in the table', () => {
+    const table = resolve({ 'cmd+j': { command: 'jump', args: { line: 3 } } }, {}, registry)
+
+    expect(table.get('cmd+j')).toStrictEqual(bound('jump', { line: 3 }))
   })
 
   it('unbind and unknown commands remove a chord in either spelling', () => {
@@ -304,7 +348,7 @@ describe('attach', () => {
     const registry = new Registry()
     registry.register({
       name: 'open',
-      command: { description: 'open', parameters: [] },
+      command: { description: 'open', parameters: openParameters },
       handler: (args) => (received.push(args), ok()),
     })
     const t = target()
@@ -313,6 +357,30 @@ describe('attach', () => {
     t.press(ev('n', 'KeyN', { meta: true }))
 
     expect(received).toEqual([{ path: 'a.txt', lines: [1, 2] }])
+  })
+
+  it('every press hands over the arguments as written, even after a handler changed the ones it got', () => {
+    const received: number[][] = []
+    const registry = new Registry()
+    registry.register({
+      name: 'open',
+      command: { description: 'open', parameters: openParameters },
+      handler: (args) => {
+        const lines = args.lines as number[]
+        received.push([...lines])
+        lines.push(9)
+        return ok()
+      },
+    })
+    const binding = bound('open', { lines: [1] })
+    const t = target()
+    attach(() => new Map([['cmd+n', binding]]), registry, t)
+
+    t.press(ev('n', 'KeyN', { meta: true }))
+    t.press(ev('n', 'KeyN', { meta: true }))
+
+    expect(received).toEqual([[1], [1]])
+    expect(binding).toEqual(bound('open', { lines: [1] }))
   })
 
   it('ignores unbound chords and leaves default behaviour alone', () => {
@@ -436,7 +504,7 @@ describe('keybindings', () => {
     const registry = new Registry()
     registry.register({
       name: 'open',
-      command: { description: 'open', parameters: [] },
+      command: { description: 'open', parameters: openParameters },
       handler: (args) => (received.push(args), ok()),
     })
     const source = () => '[bindings]\n"cmd+n" = { command = "open", args = { path = "a.txt", lines = [1, 2] } }'

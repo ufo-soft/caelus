@@ -21,7 +21,8 @@ export function mcp(registry: Registry, info: Implementation): McpServer {
   for (const { name, command } of registry.all()) {
     server.registerTool(
       name,
-      { description: command.description, inputSchema: shapeOf(command.parameters) },
+      // strict: an argument no parameter describes is an error, as it is on every other surface
+      { description: command.description, inputSchema: z.strictObject(shapeOf(command.parameters)) },
       async (args: Args) => resultOf(await registry.invoke(name, args)),
     )
   }

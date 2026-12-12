@@ -42,7 +42,7 @@ bar stays high. It is not hostility, and it is not a signal to give in.
 
 ```
 packages/caelus/     @ufo-soft/caelus
-  src/core.ts          Registry, Registration, Command, Parameter, Outcome, forward. The narrow waist.
+  src/core.ts          Registry, Registration, Command, Parameter, Outcome, validate, forward. The narrow waist.
   src/keybindings.ts   canonical, chordOf, parseKeymap, resolve, attach, keybindings. One file by design.
   test/                One test file per module. Fakes are small helpers in the test file.
 packages/cli/        @ufo-soft/caelus-cli: cli, optionOf, argsOf. A registry as a commander CLI.
@@ -82,6 +82,6 @@ built `dist/`, the same way a consumer does. Run the tests after any change unde
 
 ## Keybindings in one paragraph
 
-Defaults are a plain object in the app (`{ 'cmd+n': 'openItemDialog' }`). A value is a command name, or a `Binding` (`{ command, args }`) when the command takes arguments. The user patch is a parsed config file, same shape; the app reads the file and picks the parser. `resolve` canonicalizes both layers, applies patch over defaults, turns every entry into a `Binding`, deletes `'unbind'` tombstones and unknown commands, and returns a `Map<chord, Binding>`. `attach` adds one `keydown` listener that turns the event into the same canonical string via `chordOf`, looks it up, and invokes through the registry with the binding's args; it returns the detach. The `keybindings` handle wraps all of this with a `Source` (any function producing config text) and a `reload` that re-reads, re-resolves, and swaps the reference. A failed read or parse keeps the previous table; overlapping reloads let the latest request win. `canonical` and `chordOf` must agree, and that is the module's only invariant.
+Defaults are a plain object in the app (`{ 'cmd+n': 'openItemDialog' }`). A value is a command name, or a `Binding` (`{ command, args }`) when the command takes arguments. The user patch is a parsed config file, same shape; the app reads the file and picks the parser. `resolve` canonicalizes both layers, applies patch over defaults, turns every entry into a `Binding`, deletes `'unbind'` tombstones, unknown commands, and bindings whose args the command would refuse, and returns a `Map<chord, Binding>`. `attach` adds one `keydown` listener that turns the event into the same canonical string via `chordOf`, looks it up, and invokes through the registry with the binding's args; it returns the detach. The `keybindings` handle wraps all of this with a `Source` (any function producing config text) and a `reload` that re-reads, re-resolves, and swaps the reference. A failed read or parse keeps the previous table; overlapping reloads let the latest request win. `canonical` and `chordOf` must agree, and that is the module's only invariant.
 
 Known gaps, deliberately deferred: the `mod` platform modifier, the Chromium `getLayoutMap` refinement for alt chords on non-QWERTY layouts, chord sequences, focus context, Electron menu accelerators.

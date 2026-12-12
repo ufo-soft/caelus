@@ -22,7 +22,7 @@ registry.register({
     ],
   },
   handler: ({ text, priority, tags = [] }) => {
-    if (typeof text !== 'string' || text === '') return failed('text must be a non-empty string')
+    if (text === '') return failed('text must not be empty')
     todos.push({ text, priority, tags })
     return ok(todos)
   },

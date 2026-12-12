@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
-import { Registry, bind, failed, forward, ok, render } from '../src/core.js'
-import type { Args, Command, Commands, Registration } from '../src/core.js'
+import { Registry, bind, failed, forward, ok, render, validate } from '../src/core.js'
+import type { Args, Command, Commands, Parameter, Registration } from '../src/core.js'
 
 /** A registry with "doThingInCoolApp" registered. `received` captures what the
  *  handler actually got, so the happy path is assertable. */
@@ -21,14 +21,23 @@ function registryWithCoolThing(received: string[]): Registry {
       ],
     },
     handler: ({ message }) => {
-      if (typeof message !== 'string') return failed('message must be a string')
-      received.push(message)
+      received.push(message as string)
       return ok()
     },
   })
 
   return registry
 }
+
+const text: Parameter = { name: 'text', type: 'string', description: 'What to add' }
+const count: Parameter = { name: 'count', type: 'integer', description: 'How many' }
+const loud: Parameter = { name: 'loud', type: 'boolean', description: 'Say more' }
+const wrap: Parameter = { name: 'wrap', type: 'boolean', description: 'Wrap long lines', default: true }
+const note: Parameter = { name: 'note', type: 'string', description: 'A remark', optional: true }
+const color: Parameter = { name: 'color', type: 'string', description: 'Which', enum: ['red', 'green'], default: 'red' }
+const tags: Parameter = { name: 'tags', type: 'string', description: 'Labels', array: true, optional: true }
+const ids: Parameter = { name: 'ids', type: 'integer', description: 'Which ones', array: true, optional: true }
+const meta: Parameter = { name: 'meta', type: 'json', description: 'Anything else', optional: true }
 
 const trivial = (name: string): Registration => ({
   name,
@@ -53,8 +62,80 @@ describe('Registry', () => {
 
     const outcome = await registry.invoke('doThingInCoolApp', { message: 1234 })
 
-    expect(outcome).toEqual(failed('message must be a string'))
+    expect(outcome).toEqual(failed('message: expected a string'))
     expect(received).toEqual([])
+  })
+
+  it('invoke hands the handler the checked args, defaults filled in', async () => {
+    const received: Args[] = []
+    const registry = new Registry()
+    registry.register({
+      name: 'make',
+      command: { description: 'Make a thing', parameters: [color, tags, loud] },
+      handler: (args) => {
+        received.push(args)
+        return ok()
+      },
+    })
+
+    expect(await registry.invoke('make', {})).toEqual(ok())
+    expect(await registry.invoke('make', { tags: ['a'], loud: true })).toEqual(ok())
+    expect(received).toStrictEqual([
+      { color: 'red', loud: false },
+      { color: 'red', tags: ['a'], loud: true },
+    ])
+  })
+
+  it('a default is handed over as a copy: a handler that changes its arg leaves the description as written', async () => {
+    const labels: Parameter = { ...tags, default: ['a'] }
+    const registry = new Registry()
+    registry.register({
+      name: 'show',
+      command: { description: 'Show labels', parameters: [labels] },
+      handler: (args) => {
+        const given = args.tags as string[]
+        given.push('b')
+        return ok(given)
+      },
+    })
+
+    expect(await registry.invoke('show', {})).toStrictEqual(ok(['a', 'b']))
+    expect(await registry.invoke('show', {})).toStrictEqual(ok(['a', 'b']))
+    expect(labels.default).toStrictEqual(['a'])
+  })
+
+  it('the handler gets its own copy of the args: changing them leaves the caller’s as passed', async () => {
+    const registry = new Registry()
+    registry.register({
+      name: 'show',
+      command: { description: 'Show labels', parameters: [tags, meta] },
+      handler: (args) => {
+        const labels = args.tags as string[]
+        labels.push('b')
+        Object.assign(args.meta as object, { seen: true })
+        return ok()
+      },
+    })
+    const passed = { tags: ['a'], meta: { w: 390 } }
+
+    await registry.invoke('show', passed)
+
+    expect(passed).toStrictEqual({ tags: ['a'], meta: { w: 390 } })
+  })
+
+  it('a forwarder checks before it sends, and sends the defaults', async () => {
+    const sent: Args[] = []
+    const registry = new Registry()
+    registry.register(
+      forward({ make: { description: 'Make', parameters: [color] } }, async (_name, args) => {
+        sent.push(args)
+        return ok()
+      }),
+    )
+
+    expect(await registry.invoke('make', { color: 'blue' })).toEqual(failed('color: expected one of red, green'))
+    expect(await registry.invoke('make', {})).toEqual(ok())
+    expect(sent).toStrictEqual([{ color: 'red' }])
   })
 
   it('invoke of an unknown command returns Failed', async () => {
@@ -158,5 +239,105 @@ describe('Registry', () => {
     expect(found?.command.description).toBe('super cool function for library')
 
     expect(registry.retrieve('nope')).toBeUndefined()
+  })
+})
+
+describe('validate', () => {
+  it('args that fit come back as given', () => {
+    const args = { text: 'milk', count: 2, loud: true }
+
+    expect(validate([text, count, loud], args)).toStrictEqual(ok(args))
+  })
+
+  it('a required arg left out is a problem naming it', () => {
+    expect(validate([text, count], { text: 'milk' })).toEqual(failed('count: required'))
+    expect(validate([text], { text: undefined })).toEqual(failed('text: required'))
+  })
+
+  it('an optional arg left out stays out', () => {
+    expect(validate([note, tags, meta], {})).toStrictEqual(ok({}))
+  })
+
+  it('a default is filled in when the arg is left out, and a given value replaces it', () => {
+    expect(validate([color], {})).toStrictEqual(ok({ color: 'red' }))
+    expect(validate([color], { color: 'green' })).toStrictEqual(ok({ color: 'green' }))
+  })
+
+  it('a boolean is false when left out, or true when its default says so', () => {
+    expect(validate([loud, wrap], {})).toStrictEqual(ok({ loud: false, wrap: true }))
+    expect(validate([loud, wrap], { loud: true, wrap: false })).toStrictEqual(ok({ loud: true, wrap: false }))
+  })
+
+  it('a value of the wrong type is a problem saying what was expected', () => {
+    expect(validate([text], { text: 3 })).toEqual(failed('text: expected a string'))
+    expect(validate([count], { count: '2' })).toEqual(failed('count: expected an integer'))
+    expect(validate([count], { count: 2.5 })).toEqual(failed('count: expected an integer'))
+    expect(validate([loud], { loud: 'yes' })).toEqual(failed('loud: expected true or false'))
+  })
+
+  it('a string outside its enum is a problem naming the choices', () => {
+    expect(validate([color], { color: 'blue' })).toEqual(failed('color: expected one of red, green'))
+  })
+
+  it('a list is checked member by member, and an empty one fits', () => {
+    expect(validate([tags, ids], { tags: ['a', 'b'], ids: [] })).toStrictEqual(ok({ tags: ['a', 'b'], ids: [] }))
+    expect(validate([tags], { tags: 'a' })).toEqual(failed('tags: expected a list, each a string'))
+    expect(validate([ids], { ids: [1, 'x'] })).toEqual(failed('ids: expected a list, each an integer'))
+  })
+
+  it('a list with a hole in it does not fit', () => {
+    const holed: number[] = [1]
+    holed[2] = 2
+
+    expect(validate([ids], { ids: holed })).toEqual(failed('ids: expected a list, each an integer'))
+  })
+
+  it('json takes any value, null included', () => {
+    for (const value of [{ w: 390 }, [1, null], 'text', 0, false, null]) {
+      expect(validate([meta], { meta: value })).toStrictEqual(ok({ meta: value }))
+    }
+  })
+
+  it('a json value that cannot be copied, such as one holding a function, is a problem', () => {
+    expect(validate([meta], { meta: () => 1 })).toEqual(failed('meta: expected plain data'))
+    expect(validate([meta], { meta: { on: { click: () => 1 } } })).toEqual(failed('meta: expected plain data'))
+  })
+
+  it('null is a value, not absence: it fills no default and fits no other type', () => {
+    expect(validate([color], { color: null })).toEqual(failed('color: expected one of red, green'))
+    expect(validate([note], { note: null })).toEqual(failed('note: expected a string'))
+  })
+
+  it('an arg no parameter describes is a problem', () => {
+    expect(validate([color], { colour: 'green' })).toEqual(failed('colour: not a parameter'))
+  })
+
+  it('every problem is reported', () => {
+    const outcome = validate([text, count, color], { count: 'two', color: 'blue', extra: 1 })
+
+    expect(outcome).toEqual(
+      failed('extra: not a parameter; text: required; count: expected an integer; color: expected one of red, green'),
+    )
+  })
+
+  it('a default is checked like a given value', () => {
+    expect(validate([{ ...color, default: 'blue' }], {})).toEqual(failed('color: expected one of red, green'))
+  })
+
+  it('an enum on anything but a string, and an array on a boolean, are ignored', () => {
+    expect(validate([{ ...count, enum: ['1', '2'] }], { count: 3 })).toStrictEqual(ok({ count: 3 }))
+    expect(validate([{ ...loud, array: true }], { loud: true })).toStrictEqual(ok({ loud: true }))
+  })
+
+  it('a parameter is read from the args themselves, not from what every object inherits', () => {
+    const inherited: Parameter = { name: 'toString', type: 'string', description: 'A format', optional: true }
+
+    expect(validate([inherited], {})).toStrictEqual(ok({}))
+  })
+
+  it('args that are no object are a failed outcome, not a throw', () => {
+    for (const args of [null, undefined, 5, 'abc', ['a']]) {
+      expect(validate([note], args as unknown as Args)).toEqual(failed('args: expected an object'))
+    }
   })
 })

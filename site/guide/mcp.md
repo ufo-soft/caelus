@@ -50,7 +50,8 @@ of the tool's input schema:
       },
       "tags": { "type": "array", "items": { "type": "string" }, "description": "Labels to file it under" }
     },
-    "required": ["text"]
+    "required": ["text"],
+    "additionalProperties": false
   }
 }
 ```
@@ -74,8 +75,9 @@ The other fields of a parameter change the schema field:
 A field without `optional` or `default` is required. A `boolean` with `default: true` has that
 default in place of `false`.
 
-The SDK validates the arguments against the schema before the handler runs, and drops any argument
-the schema does not name. The rules match the [CLI](./cli.md)'s, apart from the two differences
+The SDK validates the arguments against the schema before the handler runs. An argument the schema
+does not name is an error result that names it, and the schema says so with
+`"additionalProperties": false`. The rules match the [CLI](./cli.md)'s, apart from the two differences
 under [known limits](../architecture/limits.md#cli-and-mcp).
 
 ## Results
@@ -91,7 +93,7 @@ message as the text. For the `add` command above, a call with
 
 ```json
 { "content": [{ "type": "text", "text": "[{\"text\":\"write the docs\",\"priority\":\"normal\",\"tags\":[\"docs\"]}]" }] }
-{ "content": [{ "type": "text", "text": "text must be a non-empty string" }], "isError": true }
+{ "content": [{ "type": "text", "text": "text must not be empty" }], "isError": true }
 ```
 
 ## Other transports
