@@ -9,7 +9,21 @@ const text: Parameter = { name: 'text', type: 'string', description: 'What to ad
 const count: Parameter = { name: 'count', type: 'integer', description: 'How many' }
 const verbose: Parameter = { name: 'verbose', type: 'boolean', description: 'Say more' }
 
-/** A registry with `add` (all three parameter types) and a few one-liners. `received` captures what add's handler got. */
+const note: Parameter = { name: 'note', type: 'string', description: 'A remark', optional: true }
+const color: Parameter = {
+  name: 'color',
+  type: 'string',
+  description: 'Which color',
+  enum: ['red', 'green'],
+  default: 'red',
+}
+const tags: Parameter = { name: 'tags', type: 'string', description: 'Labels', array: true, optional: true }
+const ids: Parameter = { name: 'ids', type: 'integer', description: 'Which ones', array: true, optional: true }
+const meta: Parameter = { name: 'meta', type: 'json', description: 'Anything else', optional: true }
+const wrap: Parameter = { name: 'wrap', type: 'boolean', description: 'Wrap long lines', default: true }
+
+/** A registry with `add` (the three scalar types, all required), `make` (every optional shape), `show`
+ *  (a boolean that is on by default) and a few one-liners. `received` captures what those three got. */
 function registryOf(received: Args[] = []): Registry {
   const registry = new Registry()
   registry.register([
@@ -19,6 +33,22 @@ function registryOf(received: Args[] = []): Registry {
       handler: (args) => {
         received.push(args)
         return ok(`added ${args.text}`)
+      },
+    },
+    {
+      name: 'make',
+      command: { description: 'Make a thing', parameters: [note, color, tags, ids, meta] },
+      handler: (args) => {
+        received.push(args)
+        return ok()
+      },
+    },
+    {
+      name: 'show',
+      command: { description: 'Show a thing', parameters: [wrap] },
+      handler: (args) => {
+        received.push(args)
+        return ok()
       },
     },
     { name: 'fail', command: { description: 'Always fails', parameters: [] }, handler: () => failed('nope') },
@@ -74,6 +104,87 @@ describe('optionOf', () => {
     expect(option.mandatory).toBe(false)
     expect(option.defaultValue).toBe(false)
   })
+
+  it('a boolean written as defaulting to false is the same flag as one that says nothing', () => {
+    expect(optionOf({ ...verbose, default: false }).flags).toBe(optionOf(verbose).flags)
+  })
+
+  it('a boolean defaulting to true is a flag that turns it off', () => {
+    const option = optionOf(wrap)
+
+    expect(option.flags).toBe('--no-wrap')
+    expect(option.mandatory).toBe(false)
+  })
+
+  it('an optional parameter is not mandatory and has no default', () => {
+    const option = optionOf(note)
+
+    expect(option.flags).toBe('--note <value>')
+    expect(option.mandatory).toBe(false)
+    expect(option.defaultValue).toBeUndefined()
+  })
+
+  it('a default is the value when the option is left out, and makes it not mandatory', () => {
+    const option = optionOf(color)
+
+    expect(option.mandatory).toBe(false)
+    expect(option.defaultValue).toBe('red')
+  })
+
+  it('an enum limits a string to its values', () => {
+    const option = optionOf(color)
+
+    expect(option.argChoices).toEqual(['red', 'green'])
+    expect(option.parseArg!('green', undefined)).toBe('green')
+    expect(() => option.parseArg!('blue', undefined)).toThrow(InvalidArgumentError)
+  })
+
+  it('a name starting with no- is refused, whatever the type: commander would read it as turning a flag off', () => {
+    expect(() => optionOf({ ...verbose, name: 'no-cache' })).toThrow('no-cache')
+    expect(() => optionOf({ ...note, name: 'no-reply' })).toThrow('no-reply')
+    expect(() => optionOf({ ...wrap, name: 'no-wrap' })).toThrow('no-wrap')
+  })
+
+  it('a name that only begins with the letters no is an ordinary option', () => {
+    expect(optionOf({ ...note, name: 'notes' }).flags).toBe('--notes <value>')
+  })
+
+  it('an enum on anything but a string is ignored', () => {
+    const option = optionOf({ ...count, enum: ['1', '2'] })
+
+    expect(option.argChoices).toBeUndefined()
+    expect(option.parseArg!('3', undefined)).toBe(3)
+  })
+
+  it('an array parameter takes several values', () => {
+    const option = optionOf(tags)
+
+    expect(option.flags).toBe('--tags <value...>')
+    expect(option.variadic).toBe(true)
+  })
+
+  it('an array of integers parses each value and collects them in order', () => {
+    const parse = optionOf(ids).parseArg!
+
+    expect(parse('1', undefined)).toEqual([1])
+    expect(parse('2', [1])).toEqual([1, 2])
+    expect(() => parse('x', [1])).toThrow(InvalidArgumentError)
+  })
+
+  it('a given list replaces a default list instead of adding to it', () => {
+    const fallback = [9]
+    const parse = optionOf({ ...ids, default: fallback }).parseArg!
+
+    expect(parse('1', fallback)).toEqual([1])
+  })
+
+  it('a json parameter parses its value as JSON, and anything else is a usage error', () => {
+    const parse = optionOf(meta).parseArg!
+
+    expect(parse('{"w":390,"deep":[1,null]}', undefined)).toEqual({ w: 390, deep: [1, null] })
+    expect(parse('"text"', undefined)).toBe('text')
+    expect(() => parse('{w:390}', undefined)).toThrow(InvalidArgumentError)
+  })
 })
 
 describe('argsOf', () => {
@@ -91,6 +202,19 @@ describe('argsOf', () => {
     const options = [optionOf({ name: 'dry-run', type: 'boolean', description: '' })]
 
     expect(argsOf(options, { dryRun: true })).toEqual({ 'dry-run': true })
+  })
+
+  it('keys a flag that turns a boolean off by the parameter name, not the flag', () => {
+    const dashed: Parameter = { name: 'soft-wrap', type: 'boolean', description: '', default: true }
+
+    expect(argsOf([optionOf(wrap)], { wrap: false })).toEqual({ wrap: false })
+    expect(argsOf([optionOf(dashed)], { softWrap: false })).toEqual({ 'soft-wrap': false })
+  })
+
+  it('leaves out a parameter that has no value, instead of carrying it as undefined', () => {
+    const options = [text, note].map(optionOf)
+
+    expect(argsOf(options, { text: 'milk', note: undefined })).toStrictEqual({ text: 'milk' })
   })
 })
 
@@ -113,6 +237,57 @@ describe('cli', () => {
     await cli(registryOf(received), ['add', '--text', 'milk', '--count', '2'], 'app', io())
 
     expect(received).toEqual([{ text: 'milk', count: 2, verbose: false }])
+  })
+
+  it('a boolean defaulting to true is true when left out and false when turned off', async () => {
+    const received: Args[] = []
+
+    await cli(registryOf(received), ['show'], 'app', io())
+    await cli(registryOf(received), ['show', '--no-wrap'], 'app', io())
+
+    expect(received).toStrictEqual([{ wrap: true }, { wrap: false }])
+  })
+
+  it('nothing given: only the default arrives', async () => {
+    const received: Args[] = []
+
+    expect(await cli(registryOf(received), ['make'], 'app', io())).toBe(0)
+    expect(received).toStrictEqual([{ color: 'red' }])
+  })
+
+  it('every optional shape arrives typed: a choice, lists, and a JSON value', async () => {
+    const received: Args[] = []
+    const lists = ['--tags', 'a', 'b', '--ids', '1', '2']
+    const argv = ['make', '--note', 'hi', '--color', 'green', ...lists, '--meta', '{"w":390}']
+
+    expect(await cli(registryOf(received), argv, 'app', io())).toBe(0)
+    expect(received).toStrictEqual([{ note: 'hi', color: 'green', tags: ['a', 'b'], ids: [1, 2], meta: { w: 390 } }])
+  })
+
+  it('a list written by repeating the flag is the same list as one written with spaces', async () => {
+    const received: Args[] = []
+
+    await cli(registryOf(received), ['make', '--tags', 'a', 'b', '--ids', '1', '2'], 'app', io())
+    await cli(registryOf(received), ['make', '--tags', 'a', '--ids', '1', '--tags', 'b', '--ids', '2'], 'app', io())
+
+    expect(received[1]).toStrictEqual(received[0])
+    expect(received[0]).toStrictEqual({ color: 'red', tags: ['a', 'b'], ids: [1, 2] })
+  })
+
+  it('a value outside the enum is a usage error naming the choices: exit 1, nothing invoked', async () => {
+    const received: Args[] = []
+    const t = io()
+
+    expect(await cli(registryOf(received), ['make', '--color', 'blue'], 'app', t)).toBe(1)
+    expect(received).toEqual([])
+    expect(t.errors()).toContain('red, green')
+  })
+
+  it('malformed JSON is a usage error carrying the parser message', async () => {
+    const t = io()
+
+    expect(await cli(registryOf(), ['make', '--meta', '{w:390}'], 'app', t)).toBe(1)
+    expect(t.errors()).toContain('expected JSON')
   })
 
   it('a failed outcome prints the reason to stderr and exits 1', async () => {
@@ -165,5 +340,18 @@ describe('cli', () => {
 
     expect(await cli(registryOf(), ['nope'], 'app', t)).toBe(1)
     expect(t.errors()).toContain('nope')
+  })
+
+  it('a parameter the CLI cannot express fails the whole CLI, before any command runs', async () => {
+    const received: Args[] = []
+    const registry = registryOf(received)
+    registry.register({
+      name: 'fetch',
+      command: { description: 'Fetch a thing', parameters: [{ ...verbose, name: 'no-cache' }] },
+      handler: () => ok(),
+    })
+
+    await expect(cli(registry, ['add', '--text', 'milk', '--count', '2'], 'app', io())).rejects.toThrow('no-cache')
+    expect(received).toEqual([])
   })
 })

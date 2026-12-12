@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest'
 
 import { FAILED, Registry, ok } from '../src/core.js'
+import type { Args } from '../src/core.js'
 import { UNBIND, attach, canonical, chordOf, keybindings, parseKeymap, resolve } from '../src/keybindings.js'
+import type { Binding, Keymap } from '../src/keybindings.js'
+
+/** A resolved binding, as a table holds it. */
+const bound = (command: string, args: Args = {}): Binding => ({ command, args })
 
 /** Captures the keydown listener so a test can fire events at it. */
 function target() {
@@ -156,11 +161,47 @@ describe('parseKeymap', () => {
     expect(parseKeymap('[settings]\ntheme = "dark"')).toEqual(ok({}))
   })
 
-  it('drops non-string values and ignores other sections', () => {
+  it('reads a binding that carries arguments, nested as written', () => {
+    const toml = `
+      [bindings]
+      "cmd+l" = { command = "run", args = { script = "login", targets = ["active", "all"], deep = { n = 3 } } }
+    `
+    expect(parseKeymap(toml)).toEqual(
+      ok({ 'cmd+l': { command: 'run', args: { script: 'login', targets: ['active', 'all'], deep: { n: 3 } } } }),
+    )
+  })
+
+  it('hands back arguments as ordinary objects at every depth, as an app would write them', () => {
+    const toml = `
+      [bindings]
+      "cmd+l" = { command = "run", args = { deep = { list = [{ n = 3 }] } } }
+    `
+    // the parser builds its tables with no prototype; toStrictEqual tells those from ordinary objects
+    expect(parseKeymap(toml)).toStrictEqual(ok({ 'cmd+l': { command: 'run', args: { deep: { list: [{ n: 3 }] } } } }))
+  })
+
+  it('fills in empty arguments for a binding written without any, and keeps only the command and arguments', () => {
+    const toml = `
+      [bindings]
+      "cmd+r" = { command = "reload" }
+      "cmd+s" = { command = "save", args = { all = true }, note = "mine" }
+    `
+    expect(parseKeymap(toml)).toEqual(
+      ok({ 'cmd+r': { command: 'reload', args: {} }, 'cmd+s': { command: 'save', args: { all: true } } }),
+    )
+  })
+
+  it('drops values that are not a binding and ignores other sections', () => {
     const toml = `
       [bindings]
       "cmd+i" = "openItemDialog"
       "cmd+k" = 3
+      "cmd+j" = ["openItemDialog"]
+      "cmd+h" = { args = { n = 1 } }
+      "cmd+g" = { command = 3 }
+      "cmd+f" = { command = "run", args = "login" }
+      "cmd+d" = { command = "run", args = ["login"] }
+      "cmd+s" = { command = "run", args = 1979-05-27 }
       [settings]
       theme = "dark"
     `
@@ -178,17 +219,17 @@ describe('resolve', () => {
   const registry = registryOf(['open', 'close'])
 
   it('keeps defaults when there is no patch', () => {
-    expect(resolve({ 'cmd+n': 'open' }, {}, registry)).toEqual(new Map([['cmd+n', 'open']]))
+    expect(resolve({ 'cmd+n': 'open' }, {}, registry)).toEqual(new Map([['cmd+n', bound('open')]]))
   })
 
   it('patch overrides a default, regardless of chord spelling', () => {
     const table = resolve({ 'cmd+n': 'open' }, { 'Cmd + N': 'close' }, registry)
-    expect(table).toEqual(new Map([['cmd+n', 'close']]))
+    expect(table).toEqual(new Map([['cmd+n', bound('close')]]))
   })
 
   it('unbind removes a default', () => {
     const table = resolve({ 'cmd+n': 'open', 'cmd+w': 'close' }, { 'cmd+n': UNBIND }, registry)
-    expect(table).toEqual(new Map([['cmd+w', 'close']]))
+    expect(table).toEqual(new Map([['cmd+w', bound('close')]]))
   })
 
   it('drops bindings to unknown commands', () => {
@@ -199,7 +240,51 @@ describe('resolve', () => {
 
   it('drops unparseable chords without touching the rest', () => {
     const table = resolve({ 'hyper+n': 'open', 'cmd+w': 'close' }, {}, registry)
-    expect(table).toEqual(new Map([['cmd+w', 'close']]))
+    expect(table).toEqual(new Map([['cmd+w', bound('close')]]))
+  })
+
+  it('a bare name and a binding with no arguments resolve to the same thing', () => {
+    const named = resolve({ 'cmd+n': 'open' }, {}, registry)
+    const written = resolve({ 'cmd+n': { command: 'open', args: {} } }, {}, registry)
+
+    expect(written).toEqual(named)
+    expect(named.get('cmd+n')).toStrictEqual({ command: 'open', args: {} })
+  })
+
+  it('carries a binding’s arguments', () => {
+    const table = resolve({ 'cmd+n': { command: 'open', args: { path: 'a.txt', lines: [1, 2] } } }, {}, registry)
+
+    expect(table.get('cmd+n')).toStrictEqual(bound('open', { path: 'a.txt', lines: [1, 2] }))
+  })
+
+  it('a patch replaces a default whole: its arguments are not merged into the default’s', () => {
+    const defaults = { 'cmd+n': { command: 'open', args: { path: 'a.txt', pinned: true } } }
+    const table = resolve(defaults, { 'cmd+n': { command: 'open', args: { path: 'b.txt' } } }, registry)
+
+    expect(table.get('cmd+n')).toStrictEqual(bound('open', { path: 'b.txt' }))
+  })
+
+  it('unbind and unknown commands remove a chord in either spelling', () => {
+    const defaults = { 'cmd+n': 'open', 'cmd+w': 'close' }
+    const patch = { 'cmd+n': { command: UNBIND, args: {} }, 'cmd+w': { command: 'nope', args: { n: 1 } } }
+
+    expect(resolve(defaults, patch, registry)).toEqual(new Map())
+  })
+
+  it('drops an entry that is neither a name nor a binding, as a layer read by another parser could hold', () => {
+    const layer = JSON.parse(
+      '{"cmd+a":null,"cmd+b":3,"cmd+c":{"args":{}},"cmd+d":{"command":"open","args":"x"},"cmd+w":"close"}',
+    ) as Keymap
+
+    expect(resolve(layer, {}, registry)).toEqual(new Map([['cmd+w', bound('close')]]))
+    // like a patch to an unknown command, a patch that is no binding still takes the chord from the default
+    expect(resolve({ 'cmd+n': 'open' }, JSON.parse('{"cmd+n":null}') as Keymap, registry)).toEqual(new Map())
+  })
+
+  it('drops a binding that arrives without arguments: only parseKeymap fills them in', () => {
+    const layer = JSON.parse('{"cmd+n":{"command":"open"}}') as Keymap
+
+    expect(resolve({}, layer, registry)).toEqual(new Map())
   })
 })
 
@@ -208,16 +293,32 @@ describe('attach', () => {
     const fired: string[] = []
     const registry = registryOf(['open'], fired)
     const t = target()
-    attach(() => new Map([['cmd+n', 'open']]), registry, t)
+    attach(() => new Map([['cmd+n', bound('open')]]), registry, t)
 
     expect(t.press(ev('n', 'KeyN', { meta: true }))).toBe(true)
     expect(fired).toEqual(['open'])
   })
 
+  it('invokes with the binding’s arguments', async () => {
+    const received: Args[] = []
+    const registry = new Registry()
+    registry.register({
+      name: 'open',
+      command: { description: 'open', parameters: [] },
+      handler: (args) => (received.push(args), ok()),
+    })
+    const t = target()
+    attach(() => new Map([['cmd+n', bound('open', { path: 'a.txt', lines: [1, 2] })]]), registry, t)
+
+    t.press(ev('n', 'KeyN', { meta: true }))
+
+    expect(received).toEqual([{ path: 'a.txt', lines: [1, 2] }])
+  })
+
   it('ignores unbound chords and leaves default behaviour alone', () => {
     const fired: string[] = []
     const t = target()
-    attach(() => new Map([['cmd+n', 'open']]), registryOf(['open'], fired), t)
+    attach(() => new Map([['cmd+n', bound('open')]]), registryOf(['open'], fired), t)
 
     expect(t.press(ev('x', 'KeyX', { meta: true }))).toBe(false)
     expect(fired).toEqual([])
@@ -226,7 +327,7 @@ describe('attach', () => {
   it('returns a dispose function that detaches the listener', () => {
     const fired: string[] = []
     const t = target()
-    const dispose = attach(() => new Map([['cmd+n', 'open']]), registryOf(['open'], fired), t)
+    const dispose = attach(() => new Map([['cmd+n', bound('open')]]), registryOf(['open'], fired), t)
 
     t.press(ev('n', 'KeyN', { meta: true }))
     dispose()
@@ -238,12 +339,12 @@ describe('attach', () => {
   it('reads the table through the thunk, so swapping it is a live reload', () => {
     const fired: string[] = []
     const registry = registryOf(['open', 'close'], fired)
-    let table = new Map([['cmd+n', 'open']])
+    let table = new Map([['cmd+n', bound('open')]])
     const t = target()
     attach(() => table, registry, t)
 
     t.press(ev('n', 'KeyN', { meta: true }))
-    table = new Map([['cmd+n', 'close']])
+    table = new Map([['cmd+n', bound('close')]])
     t.press(ev('n', 'KeyN', { meta: true }))
 
     expect(fired).toEqual(['open', 'close'])
@@ -256,14 +357,14 @@ describe('keybindings', () => {
 
   it('starts on defaults alone', () => {
     const keys = keybindings(registryOf(['open']), defaults)
-    expect(keys.table).toEqual(new Map([['cmd+n', 'open']]))
+    expect(keys.table).toEqual(new Map([['cmd+n', bound('open')]]))
   })
 
   it('reload applies the source over the defaults', async () => {
     const keys = keybindings(registryOf(['open', 'close']), defaults, () => '[bindings]\n"cmd+n" = "close"')
     const outcome = await keys.reload()
-    expect(outcome).toEqual(ok(new Map([['cmd+n', 'close']])))
-    expect(keys.table).toEqual(new Map([['cmd+n', 'close']]))
+    expect(outcome).toEqual(ok(new Map([['cmd+n', bound('close')]])))
+    expect(keys.table).toEqual(new Map([['cmd+n', bound('close')]]))
   })
 
   it('accepts a synchronous source and no source', async () => {
@@ -271,13 +372,13 @@ describe('keybindings', () => {
     await sync.reload()
     expect(sync.table).toEqual(
       new Map([
-        ['cmd+n', 'open'],
-        ['cmd+w', 'close'],
+        ['cmd+n', bound('open')],
+        ['cmd+w', bound('close')],
       ]),
     )
 
     const none = keybindings(registryOf(['open']), defaults)
-    expect(await none.reload()).toEqual(ok(new Map([['cmd+n', 'open']])))
+    expect(await none.reload()).toEqual(ok(new Map([['cmd+n', bound('open')]])))
   })
 
   it('a reload that fails to parse keeps the previous table and returns the reason', async () => {
@@ -289,7 +390,7 @@ describe('keybindings', () => {
     const outcome = await keys.reload()
 
     expect(outcome.kind).toBe(FAILED)
-    expect(keys.table).toEqual(new Map([['cmd+n', 'close']]))
+    expect(keys.table).toEqual(new Map([['cmd+n', bound('close')]]))
   })
 
   it('a source that throws is a failed outcome and the previous table stays', async () => {
@@ -300,7 +401,7 @@ describe('keybindings', () => {
 
     expect(outcome.kind).toBe(FAILED)
     if (outcome.kind === FAILED) expect(outcome.reason).toMatch(/ENOENT/)
-    expect(keys.table).toEqual(new Map([['cmd+n', 'open']]))
+    expect(keys.table).toEqual(new Map([['cmd+n', bound('open')]]))
   })
 
   it('reload without a source re-resolves, so late-registered commands bind', async () => {
@@ -311,7 +412,7 @@ describe('keybindings', () => {
     registry.register({ name: 'open', command: { description: 'open', parameters: [] }, handler: () => ok() })
     await keys.reload()
 
-    expect(keys.table).toEqual(new Map([['cmd+n', 'open']]))
+    expect(keys.table).toEqual(new Map([['cmd+n', bound('open')]]))
   })
 
   it('overlapping reloads apply the latest request, not the last to resolve', async () => {
@@ -327,7 +428,27 @@ describe('keybindings', () => {
     settle('[bindings]\n"cmd+n" = "open"')
     await first
 
-    expect(keys.table).toEqual(new Map([['cmd+n', 'close']]))
+    expect(keys.table).toEqual(new Map([['cmd+n', bound('close')]]))
+  })
+
+  it('a binding written with arguments in the source reaches the handler with them', async () => {
+    const received: Args[] = []
+    const registry = new Registry()
+    registry.register({
+      name: 'open',
+      command: { description: 'open', parameters: [] },
+      handler: (args) => (received.push(args), ok()),
+    })
+    const source = () => '[bindings]\n"cmd+n" = { command = "open", args = { path = "a.txt", lines = [1, 2] } }'
+    const keys = keybindings(registry, defaults, source)
+    const t = target()
+    keys.attach(t)
+
+    t.press(cmdN())
+    await keys.reload()
+    t.press(cmdN())
+
+    expect(received).toEqual([{}, { path: 'a.txt', lines: [1, 2] }])
   })
 
   it('the attached listener sees the swapped table after reload', async () => {

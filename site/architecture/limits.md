@@ -6,10 +6,11 @@ What Caelus does not do, as of this version.
 
 - The registry does not validate args against parameters. Handlers check their own args. The CLI
   and MCP surfaces validate before the handler runs; a key chord, a button, and a forwarder do not.
-- Parameters have three types: `string`, `integer`, and `boolean`. There are no arrays, objects, or
-  enumerations.
-- A `string` or `integer` parameter is always required by the CLI and MCP surfaces. Only `boolean`
-  parameters are optional.
+- A parameter's `default` is filled in by the CLI and MCP surfaces only. A key chord, a button, or a
+  forwarder that leaves the arg out passes nothing for it.
+- A `json` parameter is any JSON value. Its structure is not described to an MCP host or in the
+  CLI's help, and no surface checks that structure. The CLI checks only that the text parses.
+- `enum` on a type other than `string`, and `array` on a `boolean`, are accepted and ignored.
 - An outcome is a single value. There is no streaming or progress reporting.
 
 ## Keybindings
@@ -21,11 +22,20 @@ What Caelus does not do, as of this version.
 - `alt` chords are read by physical key position on a US layout.
 - The table resolves against the registry when it is built. Commands registered later need a
   `reload()`.
+- A binding's args are not checked against the command's parameters when the table is built or when
+  the chord is pressed.
 
 ## CLI and MCP
 
 - The CLI has long options only, named after the parameters. There are no positional arguments or
   short flags.
+- A list on the CLI is space-separated or written by repeating the option. There is no
+  comma-separated form, and no way to pass an empty list: an option given no values is a usage
+  error. MCP accepts `[]`.
+- A `json` value on the CLI is inline text. It cannot be read from a file or from stdin.
+- A parameter whose name starts with `no-` cannot be a CLI option, whatever its type: the CLI reads
+  `--no-name` as turning `name` off. `cli()` rejects with an error that names the parameter. MCP
+  takes the same parameter as it is.
 - An MCP server's tools are the commands registered when `mcp()` is called.
 
 ## Forwarding

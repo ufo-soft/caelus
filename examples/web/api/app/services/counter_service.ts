@@ -13,6 +13,12 @@ export default class CounterService {
     return this.current()
   }
 
+  /** Several adjustments as one, so the row is written once. */
+  async step(amounts: readonly number[], direction: 'up' | 'down' = 'up'): Promise<number> {
+    const total = amounts.reduce((sum, amount) => sum + amount, 0)
+    return this.adjust(direction === 'down' ? -total : total)
+  }
+
   async reset(): Promise<number> {
     const row = await this.row()
     row.value = 0

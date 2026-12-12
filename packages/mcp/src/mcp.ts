@@ -85,15 +85,27 @@ function cancelledId(message: JSONRPCMessage): RequestId | undefined {
 }
 
 /** One zod field per parameter: the tool's inputSchema, and the validation that runs before a handler
- *  sees the arguments. The CLI's rules: string and integer required, boolean optional and false by default. */
+ *  sees the arguments. The CLI's rules: required unless optional or defaulted, and a boolean is false
+ *  by default unless its default says true. */
 export function shapeOf(parameters: readonly Parameter[]): Record<string, z.ZodType> {
-  return Object.fromEntries(parameters.map((p) => [p.name, fieldOf(p.type).describe(p.description)]))
+  return Object.fromEntries(parameters.map((p) => [p.name, fieldOf(p).describe(p.description)]))
 }
 
-const fieldOf = (type: Parameter['type']): z.ZodType => {
-  if (type === 'integer') return z.number().int()
-  if (type === 'boolean') return z.boolean().default(false)
-  return z.string()
+// json is any value: a schema of the JSON types would be advertised as a recursive definition per parameter
+const ONE: Record<Parameter['type'], z.ZodType> = {
+  string: z.string(),
+  integer: z.number().int(),
+  boolean: z.boolean(),
+  json: z.unknown(),
+}
+
+function fieldOf(parameter: Parameter): z.ZodType {
+  const { type } = parameter
+  if (type === 'boolean') return z.boolean().default(parameter.default === true)
+  const one = type === 'string' && parameter.enum ? z.enum(parameter.enum) : ONE[type]
+  const field = parameter.array ? z.array(one) : one
+  if (parameter.default !== undefined) return field.default(parameter.default)
+  return parameter.optional ? field.optional() : field
 }
 
 /** An Outcome as a tool result: ok is one text block, failed is the reason marked as an error.

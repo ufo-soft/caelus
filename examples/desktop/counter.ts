@@ -4,7 +4,7 @@
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
-import { Registry, bind, ok } from '@ufo-soft/caelus'
+import { Registry, bind, failed, ok } from '@ufo-soft/caelus'
 import { cli } from '@ufo-soft/caelus-cli'
 import { stdio } from '@ufo-soft/caelus-mcp'
 
@@ -22,13 +22,27 @@ export function counter(): { registry: Registry; current: () => number } {
   const reset = db.prepare('UPDATE counter SET value = 0 WHERE id = 1 RETURNING value')
   const read = db.prepare('SELECT value FROM counter WHERE id = 1')
   const value = (row: unknown) => (row as { value: number }).value
+  const isWhole = (candidate: unknown): candidate is number => Number.isInteger(candidate)
+
+  // The CLI and MCP check args and fill in a default before a handler runs. The window does neither:
+  // a button passes no args, and a key binding passes whatever the keymap wrote. So the handlers check.
+  const adjusted = (sign: 1 | -1, by: unknown = 1) =>
+    isWhole(by) ? ok(value(adjust.get(sign * by))) : failed('by must be a whole number')
+
+  const stepped = (amounts: unknown, direction: unknown = 'up') => {
+    if (!Array.isArray(amounts) || !amounts.every(isWhole)) return failed('amounts must be a list of whole numbers')
+    if (direction !== 'up' && direction !== 'down') return failed('direction must be up or down')
+    const total = amounts.reduce((sum, amount) => sum + amount, 0)
+    return ok(value(adjust.get(direction === 'down' ? -total : total)))
+  }
 
   const registry = new Registry()
   registry.register(
     bind(commands, {
-      increment: () => ok(value(adjust.get(1))),
-      decrement: () => ok(value(adjust.get(-1))),
+      increment: ({ by }) => adjusted(1, by),
+      decrement: ({ by }) => adjusted(-1, by),
       reset: () => ok(value(reset.get())),
+      step: ({ amounts, direction }) => stepped(amounts, direction),
     }),
   )
   return { registry, current: () => value(read.get()) }

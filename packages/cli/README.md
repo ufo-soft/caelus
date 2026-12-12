@@ -20,9 +20,13 @@ $ todo --help
 
 `cli` resolves to the exit code rather than exiting, so the caller decides what to do with it.
 
-- A `string` or `integer` parameter is a required `--name <value>` option; an integer is checked
-  before the handler runs.
-- A `boolean` parameter is a `--name` flag, false when absent.
+- A `string`, `integer`, or `json` parameter is a `--name <value>` option, required unless the
+  parameter is `optional` or has a `default`. An integer is checked and JSON is parsed before the
+  handler runs.
+- An `enum` limits a string to its values, and an `array` parameter takes several values, after one
+  option or by repeating it.
+- A `boolean` parameter is a `--name` flag, false when absent. With `default: true` it is
+  `--no-name`, true when absent.
 - An `ok` outcome prints its data, if any: a string as-is, anything else as JSON.
 - A `failed` outcome prints its reason to stderr and exits non-zero.
 

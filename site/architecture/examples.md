@@ -1,8 +1,17 @@
 # Examples
 
 The repository's `examples/` directory builds the same app three ways: a counter with `increment`,
-`decrement`, and `reset`. The examples share no code on purpose. What changes between them is where
-the registry lives and how surfaces reach it.
+`decrement`, `reset`, and `step`. The examples share no code on purpose. What changes between them
+is where the registry lives and how surfaces reach it.
+
+The commands take args. `increment` and `decrement` take `by`, an integer that defaults to 1. `step`
+takes `amounts`, a list of integers, and `direction`, which is `up` or `down`. Each page's default
+keymap binds `alt+shift+up` to `increment` with `{ by: 10 }`, and its user keymap binds `alt+s` to
+`step` with a list.
+
+No surface in a page checks args or fills in a default, so every handler checks its own: a button
+passes none, and a key chord passes what its binding carries. Each page's `step` button always fails
+for that reason: `amounts` is required.
 
 ## Browser
 
@@ -59,8 +68,9 @@ flowchart LR
   registry --> service
 ```
 
-- The page forwards into a REST client: each command's `send` makes the matching REST call. The
-  page never uses the invoke route.
+- The page forwards into a REST client: each command's `send` makes the matching REST call, with
+  the args as the request body. The API validates the body itself, and a refused one comes back as
+  a failed outcome. The page never uses the invoke route.
 - The `counter` CLI is a standalone binary. Its forwarders post the name and args to the API's
   invoke route. `counter --mcp` serves the same forwarders as an MCP server over stdio.
 - The API also serves its registry as an MCP server over streamable HTTP.

@@ -1,25 +1,50 @@
 import { parse } from 'smol-toml'
 
 import { FAILED, Registry, Outcome, ok, failed } from './core.js'
+import type { Args } from './core.js'
 
-/** A config layer: chord to command name. Defaults and the user patch are both one of these. */
-export type Keymap = Record<string, string>
+/** What a chord does: the command to invoke and the args to invoke it with. */
+export interface Binding {
+  readonly command: string
+  readonly args: Args
+}
 
-/** Canonical chord to command name, after merging the layers and dropping unbinds and unknown commands. */
-export type Table = ReadonlyMap<string, string>
+/** A config layer: chord to a command name, or to a binding when the command takes args. Defaults
+ *  and the user patch are both one of these. */
+export type Keymap = Record<string, string | Binding>
+
+/** Canonical chord to binding, after merging the layers and dropping unbinds and unknown commands. */
+export type Table = ReadonlyMap<string, Binding>
 
 /** The tombstone value: binding a chord to this removes it from the resolved table. */
 export const UNBIND = 'unbind'
 
-/** Reads the [bindings] table of a TOML keymap. No table is an empty patch; a malformed document is a failure. */
+/** Reads the [bindings] table of a TOML keymap, dropping any entry that is not a binding. No table is
+ *  an empty patch; a malformed document is a failure. */
 export function parseKeymap(text: string): Outcome<Keymap> {
   try {
     const bindings = parse(text).bindings
-    const entries = typeof bindings !== 'object' || Array.isArray(bindings) ? [] : Object.entries(bindings)
-    return ok(Object.fromEntries(entries.filter(([, value]) => typeof value === 'string')))
+    const entries = isTable(bindings) ? Object.entries(bindings) : []
+    const written = entries.map(([chord, value]) => [chord, writtenOf(value)] as const)
+    const kept = written.filter((entry): entry is [string, string | Binding] => entry[1] !== undefined)
+    return ok(Object.fromEntries(kept))
   } catch (e) {
     return failed(e instanceof Error ? e.message : String(e))
   }
+}
+
+// a TOML date is an object too, and it is not a table
+const isTable = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value) && !(value instanceof Date)
+
+/** A value from a config file as a keymap entry: a command name, or a table naming a command. Args left
+ *  out are empty; args that are not a table make it no binding at all. */
+function writtenOf(value: unknown): string | Binding | undefined {
+  if (typeof value === 'string') return value
+  if (!isTable(value) || typeof value.command !== 'string') return undefined
+  if (value.args === undefined) return { command: value.command, args: {} }
+  // the parser builds its tables with no prototype; a copy gives the handler ordinary objects at every depth
+  return isTable(value.args) ? { command: value.command, args: structuredClone(value.args) } : undefined
 }
 
 const MODIFIERS = ['cmd', 'ctrl', 'alt', 'shift'] as const
@@ -109,18 +134,28 @@ function chord(mods: readonly string[], key: string): string {
   return [...MODIFIERS.filter((m) => mods.includes(m)), key].join('+')
 }
 
-/** Merge patch over defaults per canonical chord. UNBIND and unknown commands remove the chord. */
+/** Merge patch over defaults per canonical chord: a patched chord replaces the default whole, args
+ *  included. UNBIND, unknown commands, and entries that are neither a name nor a binding remove the chord. */
 export function resolve(defaults: Keymap, patch: Keymap, registry: Registry): Table {
   const merged = { ...canonicalized(defaults), ...canonicalized(patch) }
-  const bound = Object.entries(merged).filter(([, name]) => name !== UNBIND && registry.retrieve(name))
-  return new Map(bound)
+  const written = Object.entries(merged).filter(([, entry]) => typeof entry === 'string' || isBinding(entry))
+  const bindings = written.map(([chord, entry]) => [chord, bindingOf(entry)] as const)
+  return new Map(bindings.filter(([, { command }]) => command !== UNBIND && registry.retrieve(command)))
 }
+
+// a layer's type is a promise the file behind it may not keep, so an entry is checked before it is read
+const isBinding = (entry: unknown): entry is Binding =>
+  isTable(entry) && typeof entry.command === 'string' && isTable(entry.args)
 
 /** Re-key a layer by canonical chord, dropping entries that don't parse. */
 function canonicalized(layer: Keymap): Keymap {
-  const entries = Object.entries(layer).map(([chord, name]) => [canonical(chord), name])
+  const entries = Object.entries(layer).map(([chord, written]) => [canonical(chord), written])
   return Object.fromEntries(entries.filter(([key]) => key))
 }
+
+/** A bare name is that command with no arguments. */
+const bindingOf = (written: string | Binding): Binding =>
+  typeof written === 'string' ? { command: written, args: {} } : written
 
 /** What attach() adds its keydown listener to: anything with add/removeEventListener. */
 export type KeyTarget = Pick<EventTarget, 'addEventListener' | 'removeEventListener'>
@@ -128,10 +163,10 @@ export type KeyTarget = Pick<EventTarget, 'addEventListener' | 'removeEventListe
 /** One keydown listener; reads the table through a thunk so a reload is just a swap. Returns the detach. */
 export function attach(table: () => Table, registry: Registry, target: KeyTarget = window) {
   const listener = (e: Event) => {
-    const name = table().get(chordOf(e as KeyboardEvent))
-    if (name) {
+    const binding = table().get(chordOf(e as KeyboardEvent))
+    if (binding) {
       e.preventDefault()
-      void registry.invoke(name, {})
+      void registry.invoke(binding.command, binding.args)
     }
   }
   target.addEventListener('keydown', listener)

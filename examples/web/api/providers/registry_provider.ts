@@ -1,8 +1,10 @@
 import type { ApplicationService } from '@adonisjs/core/types'
-import { Registry, bind, ok } from '@ufo-soft/caelus'
+import { Registry, bind, failed, ok } from '@ufo-soft/caelus'
 
 import CounterService from '#services/counter_service'
 import { commands } from '../registry/descriptions.js'
+
+const isWhole = (value: unknown): value is number => Number.isInteger(value)
 
 /**
  * Stands up the command registry: one per process, shared by every request. Handlers call
@@ -15,12 +17,24 @@ export default class RegistryProvider {
   register() {
     this.app.container.singleton(Registry, async (resolver) => {
       const counter = await resolver.make(CounterService)
+      // The CLI and MCP check args and fill in a default before a handler runs. The invoke route
+      // does neither: it passes on whatever a page or a bin sent. So the handlers check.
+      const adjust = async (sign: 1 | -1, by: unknown = 1) =>
+        isWhole(by) ? ok(await counter.adjust(sign * by)) : failed('by must be a whole number')
+
+      const step = async (amounts: unknown, direction: unknown = 'up') => {
+        if (!Array.isArray(amounts) || !amounts.every(isWhole)) return failed('amounts must be a list of whole numbers')
+        if (direction !== 'up' && direction !== 'down') return failed('direction must be up or down')
+        return ok(await counter.step(amounts, direction))
+      }
+
       const registry = new Registry()
       registry.register(
         bind(commands, {
-          increment: async () => ok(await counter.adjust(1)),
-          decrement: async () => ok(await counter.adjust(-1)),
+          increment: ({ by }) => adjust(1, by),
+          decrement: ({ by }) => adjust(-1, by),
           reset: async () => ok(await counter.reset()),
+          step: ({ amounts, direction }) => step(amounts, direction),
         }),
       )
       return registry

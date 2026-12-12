@@ -16,6 +16,7 @@ router
     router.get('counter', [controllers.Counters, 'show'])
     router.post('counter/increment', [controllers.Counters, 'increment'])
     router.post('counter/decrement', [controllers.Counters, 'decrement'])
+    router.post('counter/step', [controllers.Counters, 'step'])
     router.delete('counter', [controllers.Counters, 'destroy'])
   })
   .prefix('/api/v1')
