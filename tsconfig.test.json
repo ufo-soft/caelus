@@ -8,5 +8,5 @@
     "skipLibCheck": true,
     "types": ["node"]
   },
-  "include": ["packages/*/test"]
+  "include": ["packages/*/test", "test"]
 }
