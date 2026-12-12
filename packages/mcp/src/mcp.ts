@@ -18,6 +18,7 @@ import type { Args, Outcome, Parameter, ParameterType, Registry } from '@ufo-sof
 export function mcp(registry: Registry, info: Implementation): McpServer {
   // declared up front so an empty registry still answers tools/list instead of "method not found"
   const server = new McpServer(info, { capabilities: { tools: {} } })
+  readOwnArguments(server)
   for (const { name, command } of registry.all()) {
     server.registerTool(
       name,
@@ -27,6 +28,19 @@ export function mcp(registry: Registry, info: Implementation): McpServer {
     )
   }
   return server
+}
+
+type ValidateToolInput = (tool: unknown, args: unknown, toolName: string) => Promise<unknown>
+
+/** Makes the SDK validate a copy of a call's arguments that inherits nothing. zod reads a field off whatever
+ *  the arguments inherit, so a parameter named like a member of every object, such as `toString`, was never
+ *  absent. validateToolInput is private in the SDK's types; a test pins that it is still there. */
+function readOwnArguments(server: McpServer): void {
+  const internals = server as unknown as { validateToolInput?: ValidateToolInput }
+  const validate = internals.validateToolInput?.bind(server)
+  if (!validate) throw new Error('@ufo-soft/caelus-mcp: this version of the MCP SDK has no McpServer.validateToolInput')
+  internals.validateToolInput = (tool, args, toolName) =>
+    validate(tool, args && Object.assign(Object.create(null), args), toolName)
 }
 
 /** The registry as an MCP server on this process's stdin and stdout, the way a host launches one.
@@ -89,16 +103,7 @@ function cancelledId(message: JSONRPCMessage): RequestId | undefined {
  *  sees the arguments. The CLI's rules: required unless optional or defaulted, and a boolean is false
  *  by default unless its default says true. */
 export function shapeOf(parameters: readonly Parameter[]): Record<string, z.ZodType> {
-  return Object.fromEntries(parameters.map((p) => [p.name, ownOf(p.name, fieldOf(p)).describe(p.description)]))
-}
-
-/** zod reads a field off whatever the arguments inherit, so a parameter named like a member of every
- *  object, such as `toString`, is never absent. For such a name, reading that inherited member itself
- *  means nothing was given. Other names are left as they are. */
-function ownOf(name: string, field: z.ZodType): z.ZodType {
-  if (!(name in Object.prototype)) return field
-  const inherited: unknown = (Object.prototype as Record<string, unknown>)[name]
-  return z.preprocess((value) => (value === inherited ? undefined : value), field)
+  return Object.fromEntries(parameters.map((p) => [p.name, fieldOf(p).describe(p.description)]))
 }
 
 // json is any value: a schema of the JSON types would be advertised as a recursive definition per parameter
