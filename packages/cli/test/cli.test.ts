@@ -139,6 +139,16 @@ describe('optionOf', () => {
     expect(() => option.parseArg!('blue', undefined)).toThrow(InvalidArgumentError)
   })
 
+  it('a name starting with no- is refused, whatever the type: commander would read it as turning a flag off', () => {
+    expect(() => optionOf({ ...verbose, name: 'no-cache' })).toThrow('no-cache')
+    expect(() => optionOf({ ...note, name: 'no-reply' })).toThrow('no-reply')
+    expect(() => optionOf({ ...wrap, name: 'no-wrap' })).toThrow('no-wrap')
+  })
+
+  it('a name that only begins with the letters no is an ordinary option', () => {
+    expect(optionOf({ ...note, name: 'notes' }).flags).toBe('--notes <value>')
+  })
+
   it('an enum on anything but a string is ignored', () => {
     const option = optionOf({ ...count, enum: ['1', '2'] })
 
@@ -330,5 +340,18 @@ describe('cli', () => {
 
     expect(await cli(registryOf(), ['nope'], 'app', t)).toBe(1)
     expect(t.errors()).toContain('nope')
+  })
+
+  it('a parameter the CLI cannot express fails the whole CLI, before any command runs', async () => {
+    const received: Args[] = []
+    const registry = registryOf(received)
+    registry.register({
+      name: 'fetch',
+      command: { description: 'Fetch a thing', parameters: [{ ...verbose, name: 'no-cache' }] },
+      handler: () => ok(),
+    })
+
+    await expect(cli(registry, ['add', '--text', 'milk', '--count', '2'], 'app', io())).rejects.toThrow('no-cache')
+    expect(received).toEqual([])
   })
 })

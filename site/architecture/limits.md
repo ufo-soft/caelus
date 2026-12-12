@@ -32,8 +32,9 @@ What Caelus does not do, as of this version.
 - A list on the CLI is space-separated or written by repeating the option. There is no
   comma-separated form.
 - A `json` value on the CLI is inline text. It cannot be read from a file or from stdin.
-- A `boolean` parameter whose name starts with `no-` collides with the `--no-name` form the CLI
-  gives a `boolean` that defaults to `true`.
+- A parameter whose name starts with `no-` cannot be a CLI option, whatever its type: the CLI reads
+  `--no-name` as turning `name` off. `cli()` rejects with an error that names the parameter. MCP
+  takes the same parameter as it is.
 - An MCP server's tools are the commands registered when `mcp()` is called.
 
 ## Forwarding

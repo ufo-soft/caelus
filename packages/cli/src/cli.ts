@@ -48,9 +48,11 @@ function subcommand(
 
 /** One commander option per parameter. A boolean is a flag: `--name` turns it on, or `--no-name` turns it
  *  off when it defaults to true. Anything else takes a value, or several for an array, written after one
- *  flag or by repeating it; it is mandatory unless optional or defaulted. */
+ *  flag or by repeating it; it is mandatory unless optional or defaulted. Throws on a name the CLI can't carry. */
 export function optionOf(parameter: Parameter): Option {
   const { name, type, description } = parameter
+  // commander reads any --no-x as "turn x off", whatever the type, and stores it under x with the wrong value
+  if (name.startsWith('no-')) throw new Error(`parameter "${name}": a CLI option can't have a name starting with "no-"`)
   if (type === 'boolean' && parameter.default === true) return new Option(`--no-${name}`, description)
   if (type === 'boolean') return new Option(`--${name}`, description).default(false)
   const option = new Option(`--${name} <value${parameter.array ? '...' : ''}>`, description)

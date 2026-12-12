@@ -68,6 +68,9 @@ $ todo add --text 'ship it' --tags docs --tags site
 A `boolean` with `default: true` becomes `--no-name`. The arg is `true` when the option is absent and
 `false` when it is present.
 
+The CLI reads every `--no-name` option that way, so a parameter whose own name starts with `no-`
+cannot be an option, whatever its type. `cli()` rejects with an error that names the parameter.
+
 ## Output
 
 An `ok` outcome prints its data, rendered as text: a string as it is, anything else as JSON. An
