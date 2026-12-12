@@ -51,14 +51,14 @@ export function render(data: unknown): string {
  *  that are no object at all are one. */
 export function validate(parameters: readonly Parameter[], args: Args): Outcome<Args> {
   if (typeof args !== 'object' || args === null || Array.isArray(args)) return failed('args: expected an object')
-  const misfits = parameters.map((p) => problemOf(p, valueOf(p, args))).filter((problem) => problem !== undefined)
-  const problems = [...strangers(parameters, args), ...misfits]
-  return problems.length > 0 ? failed(problems.join('; ')) : ok(filled(parameters, args))
+  const unmet = parameters.map((p) => problemOf(p, valueOf(p, args))).filter((problem) => problem !== undefined)
+  const problems = [...strangers(parameters, args), ...unmet]
+  return problems.length > 0 ? failed(problems.join('; ')) : ok(handlerArgs(parameters, args))
 }
 
 /** Each parameter's value under its name, leaving out the parameters that have none. A copy, so a handler
  *  that changes its args changes nothing a caller passed, a keymap holds or a description declares. */
-function filled(parameters: readonly Parameter[], args: Args): Args {
+function handlerArgs(parameters: readonly Parameter[], args: Args): Args {
   const pairs = parameters.map((p) => [p.name, valueOf(p, args)] as const)
   return copyOf(Object.fromEntries(pairs.filter(([, value]) => value !== undefined)))
 }
