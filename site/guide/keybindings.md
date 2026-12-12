@@ -38,7 +38,7 @@ chord in both takes the user's entry whole, args included, and a chord only in t
 chord mapped to `unbind` is removed.
 
 A binding is written in braces, with a `command` and its `args`. Leaving `args` out means no
-args. An entry that is neither a command name nor a binding is ignored, and a document with no
+args. A value that is neither a command name nor a binding is ignored, and a document with no
 `[bindings]` table is an empty patch.
 
 ## Reloading

@@ -70,7 +70,7 @@ think there are two things.
 | forwarder | a registration from `forward` that sends the call to another process | proxy, stub, bridge |
 | chord | a key combination in canonical form, `cmd+shift+n` | shortcut, hotkey, keybinding |
 | keymap | an object of chord to command name or binding | bindings, shortcuts |
-| entry | an `Entry`: what a keymap holds under a chord, a command name or a binding | value, item |
+| keymap entry | a `KeymapEntry`: what a keymap holds under a chord, a command name or a binding | item, slot |
 | binding | a `Binding`: a command and the args to invoke it with | mapping, shortcut |
 | table | the resolved `Map` of chord to binding | lookup, index |
 

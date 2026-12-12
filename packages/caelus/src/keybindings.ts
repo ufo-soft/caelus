@@ -10,10 +10,10 @@ export interface Binding {
 }
 
 /** What a keymap holds under a chord: a command name, or a binding when the command takes args. */
-export type Entry = string | Binding
+export type KeymapEntry = string | Binding
 
 /** A config layer: chord to entry. Defaults and the user patch are both one of these. */
-export type Keymap = Record<string, Entry>
+export type Keymap = Record<string, KeymapEntry>
 
 /** Canonical chord to binding, after merging the layers and dropping unbinds and unknown commands. */
 export type Table = ReadonlyMap<string, Binding>
@@ -21,12 +21,12 @@ export type Table = ReadonlyMap<string, Binding>
 /** The tombstone value: binding a chord to this removes it from the resolved table. */
 export const UNBIND = 'unbind'
 
-/** Reads the [bindings] table of a TOML keymap, dropping any entry that is not a binding. No table is
+/** Reads the [bindings] table of a TOML keymap, dropping any value that is not a keymap entry. No table is
  *  an empty patch; a malformed document is a failure. */
 export function parseKeymap(text: string): Outcome<Keymap> {
   try {
     const bindings = parse(text).bindings
-    return ok(isTable(bindings) ? mapValues(bindings, entryOf) : {})
+    return ok(isTable(bindings) ? definedValues(bindings, entryOf) : {})
   } catch (e) {
     return failed(reasonOf(e))
   }
@@ -34,10 +34,11 @@ export function parseKeymap(text: string): Outcome<Keymap> {
 
 /** A value from a config file as a keymap entry: a command name, or a table naming a command. Args left
  *  out are empty; args that are not a table make it no entry at all. */
-function entryOf(value: unknown): Entry | undefined {
+function entryOf(value: unknown): KeymapEntry | undefined {
   if (typeof value === 'string') return value
   if (!namesCommand(value)) return undefined
-  const { command, args = {} } = value
+  const { command, args } = value
+  if (args === undefined) return { command, args: {} }
   // the parser builds its tables with no prototype; a copy gives the handler ordinary objects at every depth
   return isTable(args) ? { command, args: structuredClone(args) } : undefined
 }
@@ -138,10 +139,10 @@ function chord(mods: readonly string[], key: string): string {
 }
 
 /** Merge patch over defaults per canonical chord: a patched chord replaces the default whole, args
- *  included. UNBIND, unknown commands, and entries that are neither a name nor a binding remove the chord. */
+ *  included. UNBIND, unknown commands, and values that are neither a name nor a binding remove the chord. */
 export function resolve(defaults: Keymap, patch: Keymap, registry: Registry): Table {
   const merged = { ...canonicalized(defaults), ...canonicalized(patch) }
-  const bindings = Object.entries(mapValues(merged, bindingOf))
+  const bindings = Object.entries(definedValues(merged, bindingOf))
   return new Map(bindings.filter(([, { command }]) => command !== UNBIND && registry.retrieve(command)))
 }
 
@@ -227,7 +228,7 @@ async function read(source?: Source): Promise<Outcome<Keymap>> {
 const reasonOf = (e: unknown): string => (e instanceof Error ? e.message : String(e))
 
 /** A record with each value passed through `f`, leaving out the ones `f` returns undefined for. */
-function mapValues<A, B>(record: Record<string, A>, f: (value: A) => B | undefined): Record<string, B> {
-  const entries = Object.entries(record).map(([key, value]) => [key, f(value)] as const)
-  return Object.fromEntries(entries.filter((entry): entry is [string, B] => entry[1] !== undefined))
+function definedValues<A, B>(record: Record<string, A>, f: (value: A) => B | undefined): Record<string, B> {
+  const pairs = Object.entries(record).map(([key, value]) => [key, f(value)] as const)
+  return Object.fromEntries(pairs.filter((pair): pair is [string, B] => pair[1] !== undefined))
 }
