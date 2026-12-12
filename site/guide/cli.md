@@ -62,7 +62,10 @@ same list:
 
 ```txt
 $ todo add --text 'ship it' --tags docs site
+[{"text":"ship it","priority":"normal","tags":["docs","site"]}]
+
 $ todo add --text 'ship it' --tags docs --tags site
+[{"text":"ship it","priority":"normal","tags":["docs","site"]}]
 ```
 
 A `boolean` with `default: true` becomes `--no-name`. The arg is `true` when the option is absent and

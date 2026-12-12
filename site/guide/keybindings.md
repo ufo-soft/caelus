@@ -21,6 +21,8 @@ with `{ priority: 'high' }`.
 A command name is the short way to write a binding with no args. The table holds every entry as a
 `Binding`, `{ command, args }`.
 
+In a keymap object, a binding always carries `args`. One without them is dropped.
+
 A binding's args are not checked against the command's parameters, and a parameter's default is not
 filled in. The handler receives the args as the keymap wrote them.
 

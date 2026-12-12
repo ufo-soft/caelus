@@ -3,13 +3,13 @@ import { parse } from 'smol-toml'
 import { FAILED, Registry, Outcome, ok, failed } from './core.js'
 import type { Args } from './core.js'
 
-/** What a chord does: the command to invoke and the arguments to invoke it with. */
+/** What a chord does: the command to invoke and the args to invoke it with. */
 export interface Binding {
   readonly command: string
   readonly args: Args
 }
 
-/** A config layer: chord to a command name, or to a binding when the command takes arguments. Defaults
+/** A config layer: chord to a command name, or to a binding when the command takes args. Defaults
  *  and the user patch are both one of these. */
 export type Keymap = Record<string, string | Binding>
 
@@ -134,7 +134,7 @@ function chord(mods: readonly string[], key: string): string {
   return [...MODIFIERS.filter((m) => mods.includes(m)), key].join('+')
 }
 
-/** Merge patch over defaults per canonical chord: a patched chord replaces the default whole, arguments
+/** Merge patch over defaults per canonical chord: a patched chord replaces the default whole, args
  *  included. UNBIND, unknown commands, and entries that are neither a name nor a binding remove the chord. */
 export function resolve(defaults: Keymap, patch: Keymap, registry: Registry): Table {
   const merged = { ...canonicalized(defaults), ...canonicalized(patch) }

@@ -10,7 +10,8 @@ keymap binds `alt+shift+up` to `increment` with `{ by: 10 }`, and its user keyma
 `step` with a list.
 
 No surface in a page checks args or fills in a default, so every handler checks its own: a button
-passes none, and a key chord passes what its binding carries.
+passes none, and a key chord passes what its binding carries. Each page's `step` button always fails
+for that reason: `amounts` is required.
 
 ## Browser
 

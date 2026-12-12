@@ -75,7 +75,8 @@ A field without `optional` or `default` is required. A `boolean` with `default: 
 default in place of `false`.
 
 The SDK validates the arguments against the schema before the handler runs, and drops any argument
-the schema does not name. The rules match the [CLI](./cli.md)'s.
+the schema does not name. The rules match the [CLI](./cli.md)'s, apart from the two differences
+under [known limits](../architecture/limits.md#cli-and-mcp).
 
 ## Results
 
