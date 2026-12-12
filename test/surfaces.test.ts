@@ -98,7 +98,18 @@ async function viaMcp({ parameters, call }: Case): Promise<Run> {
   return { failed: [await once(), await once()], received }
 }
 
-const everySurface = async (c: Case) => ({ core: await viaCore(c), cli: await viaCli(c), mcp: await viaMcp(c) })
+/** A surface's runs on its own copy of the case, so one that spoils its input can't reach the others,
+ *  with the copy's parameters as the runs left them. */
+async function alone(via: (c: Case) => Promise<Run>, c: Case) {
+  const own = structuredClone(c)
+  return { ...(await via(own)), parameters: own.parameters }
+}
+
+const everySurface = async (c: Case) => ({
+  core: await alone(viaCore, c),
+  cli: await alone(viaCli, c),
+  mcp: await alone(viaMcp, c),
+})
 
 const agree: Case[] = [
   { name: 'a string', parameters: [text], argv: ['--text', 'milk'], call: { text: 'milk' } },
@@ -114,6 +125,12 @@ const agree: Case[] = [
     call: { meta: { w: 390, deep: [1, null, { k: 'v' }] } },
   },
   { name: 'a default left out', parameters: [labels], argv: [], call: {} },
+  {
+    name: 'a list of integers with a default, given a value',
+    parameters: [{ ...ids, default: [9] }],
+    argv: ['--ids', '1', '2'],
+    call: { ids: [1, 2] },
+  },
   { name: 'an optional left out', parameters: [note], argv: [], call: {} },
   { name: 'a boolean left out', parameters: [verbose], argv: [], call: {} },
   { name: 'a boolean on by default, turned off', parameters: [wrap], argv: ['--no-wrap'], call: { wrap: false } },
@@ -135,21 +152,21 @@ const refused: Case[] = [
 
 describe('every surface hands a handler the same args', () => {
   it.each(agree)('$name', async (c) => {
-    const before = structuredClone(c.parameters)
-
     const runs = await everySurface(c)
 
     for (const [surface, run] of Object.entries(runs)) {
       expect(run.failed, surface).toEqual([false, false])
       expect(run.received, surface).toHaveLength(2)
       expect(run.received[1], surface).toStrictEqual(run.received[0])
+      expect(run.parameters, surface).toStrictEqual(c.parameters)
     }
     expect(runs.cli.received).toStrictEqual(runs.core.received)
     expect(runs.mcp.received).toStrictEqual(runs.core.received)
-    expect(c.parameters).toStrictEqual(before)
   })
 })
 
+// Every surface ends in registry.invoke, so these pass whichever layer refuses. They show that no adapter
+// turns bad input into good input; an adapter's own refusal is tested in its package.
 describe('every surface refuses the same args', () => {
   it.each(refused)('$name', async (c) => {
     for (const [surface, run] of Object.entries(await everySurface(c))) {
@@ -161,7 +178,7 @@ describe('every surface refuses the same args', () => {
 
 describe('known differences between the surfaces', () => {
   const empty: Case = { name: 'an empty list', parameters: [tags], argv: ['--tags'], call: { tags: [] } }
-  const nothing: Case = {
+  const nullJson: Case = {
     name: 'null for a json parameter',
     parameters: [{ ...meta, name: 'details', optional: false }],
     argv: ['--details', 'null'],
@@ -180,12 +197,13 @@ describe('known differences between the surfaces', () => {
 
     expect(runs.core.received).toStrictEqual([{ tags: [] }, { tags: [] }])
     expect(runs.mcp.received).toStrictEqual(runs.core.received)
-    expect(runs.cli).toStrictEqual({ received: [], failed: [true, true] })
+    expect(runs.cli.received).toEqual([])
+    expect(runs.cli.failed).toEqual([true, true])
   })
 
   // a known difference: commander turns a null parse result into an empty string
-  it(`${nothing.name}: the core and MCP hand over null, the CLI an empty string`, async () => {
-    const runs = await everySurface(nothing)
+  it(`${nullJson.name}: the core and MCP hand over null, the CLI an empty string`, async () => {
+    const runs = await everySurface(nullJson)
 
     expect(runs.core.received).toStrictEqual([{ details: null }, { details: null }])
     expect(runs.mcp.received).toStrictEqual(runs.core.received)
@@ -194,10 +212,10 @@ describe('known differences between the surfaces', () => {
 
   // a known difference: commander reads any --no-x as turning x off, so the CLI refuses the name outright
   it(`${negated.name}: the core and MCP take it as it is, the CLI rejects it`, async () => {
-    const core = await viaCore(negated)
+    const core = await alone(viaCore, negated)
 
     expect(core.received).toStrictEqual([{ 'no-cache': true }, { 'no-cache': true }])
-    expect((await viaMcp(negated)).received).toStrictEqual(core.received)
-    await expect(viaCli(negated)).rejects.toThrow('no-cache')
+    expect((await alone(viaMcp, negated)).received).toStrictEqual(core.received)
+    await expect(alone(viaCli, negated)).rejects.toThrow('no-cache')
   })
 })
