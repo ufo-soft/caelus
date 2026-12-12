@@ -35,6 +35,8 @@ What Caelus does not do, as of this version.
   comma-separated form, and no way to pass an empty list: an option given no values is a usage
   error. MCP accepts `[]`.
 - A `json` value on the CLI is inline text. It cannot be read from a file or from stdin.
+- The CLI cannot pass `null` as a `json` value: `--details null` reaches the handler as an empty
+  string. MCP passes `null` as it is.
 - A parameter whose name starts with `no-` cannot be a CLI option, whatever its type: the CLI reads
   `--no-name` as turning `name` off. `cli()` rejects with an error that names the parameter. MCP
   takes the same parameter as it is.

@@ -28,7 +28,7 @@ ignored.
 ## Checking
 
 `invoke` checks args against the parameters before the handler runs. Args that don't fit are a failed
-outcome, and the handler does not run. For the `add` command above:
+outcome, and the handler does not run. For the `add` command under [Parameters](#parameters):
 
 | Args | Reason |
 |---|---|

@@ -12,7 +12,8 @@ export interface Parameter {
   readonly enum?: readonly string[]
   /** A list of `type` instead of one. Ignored on a boolean. */
   readonly array?: boolean
-  /** May be left out, and the handler then receives nothing under this name. */
+  /** May be left out, and the handler then receives nothing under this name. Ignored on a boolean,
+   *  which always has a default. */
   readonly optional?: boolean
   /** What the handler receives when the arg is left out. Implies `optional`. */
   readonly default?: unknown
