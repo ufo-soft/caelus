@@ -148,18 +148,18 @@ export function resolve(defaults: Keymap, patch: Keymap, registry: Registry): Ta
 
 /** Re-key a layer by canonical chord, dropping entries that don't parse. */
 function canonicalized(layer: Keymap): Keymap {
-  const entries = Object.entries(layer).map(([chord, entry]) => [canonical(chord), entry])
-  return Object.fromEntries(entries.filter(([key]) => key))
+  const pairs = Object.entries(layer).map(([chord, entry]) => [canonical(chord), entry])
+  return Object.fromEntries(pairs.filter(([key]) => key))
 }
 
 /** A keymap entry as a binding: a bare name is that command with no args. A layer's type is a promise
  *  the file behind it may not keep, so anything that is neither a name nor a binding is undefined. */
-function bindingOf(entry: unknown): Binding | undefined {
-  if (typeof entry === 'string') return { command: entry, args: {} }
-  return isBinding(entry) ? entry : undefined
+function bindingOf(value: unknown): Binding | undefined {
+  if (typeof value === 'string') return { command: value, args: {} }
+  return isBinding(value) ? value : undefined
 }
 
-const isBinding = (entry: unknown): entry is Binding => namesCommand(entry) && isTable(entry.args)
+const isBinding = (value: unknown): value is Binding => namesCommand(value) && isTable(value.args)
 
 /** What attach() adds its keydown listener to: anything with add/removeEventListener. */
 export type KeyTarget = Pick<EventTarget, 'addEventListener' | 'removeEventListener'>
