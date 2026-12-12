@@ -201,6 +201,7 @@ describe('parseKeymap', () => {
       "cmd+g" = { command = 3 }
       "cmd+f" = { command = "run", args = "login" }
       "cmd+d" = { command = "run", args = ["login"] }
+      "cmd+s" = { command = "run", args = 1979-05-27 }
       [settings]
       theme = "dark"
     `

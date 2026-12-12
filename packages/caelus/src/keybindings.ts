@@ -33,8 +33,9 @@ export function parseKeymap(text: string): Outcome<Keymap> {
   }
 }
 
+// a TOML date is an object too, and it is not a table
 const isTable = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value)
+  typeof value === 'object' && value !== null && !Array.isArray(value) && !(value instanceof Date)
 
 /** A value from a config file as a keymap entry: a command name, or a table naming a command. Args left
  *  out are empty; args that are not a table make it no binding at all. */
