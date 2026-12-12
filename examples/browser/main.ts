@@ -1,5 +1,5 @@
 // One process: the counter, the registry, and both surfaces all live in the page.
-import { OK, Registry, bind, ok } from '@ufo-soft/caelus'
+import { FAILED, OK, Registry, bind, ok, validate } from '@ufo-soft/caelus'
 import type { Registration } from '@ufo-soft/caelus'
 import { keybindings } from '@ufo-soft/caelus/keybindings'
 
@@ -63,12 +63,20 @@ registry.register({
 
 // --- surface 1: buttons, generated from the registry -------------------------
 
+// A button passes no args. When the command needs some, the registry refuses the invoke before any
+// handler runs, and the handlers are where this page reacts. So the button says why itself.
+const press = (r: Registration) => {
+  const checked = validate(r.command.parameters, {})
+  if (checked.kind === FAILED) log(`${r.name}: ${checked.reason}`)
+  else void registry.invoke(r.name, {})
+}
+
 $('buttons').replaceChildren(
   ...registry.all().map((r) =>
     Object.assign(document.createElement('button'), {
       textContent: r.name,
       title: r.command.description,
-      onclick: () => registry.invoke(r.name, {}),
+      onclick: () => press(r),
     }),
   ),
 )

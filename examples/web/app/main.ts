@@ -1,8 +1,8 @@
 // The page. The counter lives on the server; every counter command here is a forwarder
 // whose send() is a dispatch into the REST client. clearLog is the one command that lives
 // in the page. Same descriptions as the server binds, compiled in from the API's source.
-import { OK, Registry, failed, forward, ok } from '@ufo-soft/caelus'
-import type { Args, Send } from '@ufo-soft/caelus'
+import { FAILED, OK, Registry, failed, forward, ok, validate } from '@ufo-soft/caelus'
+import type { Args, Registration, Send } from '@ufo-soft/caelus'
 import { keybindings } from '@ufo-soft/caelus/keybindings'
 
 import { commands } from '../api/registry/descriptions.js'
@@ -70,12 +70,20 @@ registry.register({
 
 // --- surface 1: buttons, generated from the registry -------------------------
 
+// A button passes no args. When the command needs some, the registry refuses the invoke before any
+// forwarder runs, and the forwarders are where this page reacts. So the button says why itself.
+const press = (r: Registration) => {
+  const checked = validate(r.command.parameters, {})
+  if (checked.kind === FAILED) log(`${r.name}: ${checked.reason}`)
+  else void registry.invoke(r.name, {})
+}
+
 $('buttons').replaceChildren(
   ...registry.all().map((r) =>
     Object.assign(document.createElement('button'), {
       textContent: r.name,
       title: r.command.description,
-      onclick: () => registry.invoke(r.name, {}),
+      onclick: () => press(r),
     }),
   ),
 )
