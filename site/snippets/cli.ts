@@ -23,7 +23,6 @@ registry.register([
       ],
     },
     handler: ({ text, priority, tags = [], top }) => {
-      if (typeof text !== 'string') return failed('text must be a string')
       const todo = { text, priority, tags }
       if (top) todos.unshift(todo)
       else todos.push(todo)
@@ -36,8 +35,10 @@ registry.register([
       description: 'Remove a todo by position',
       parameters: [{ name: 'index', type: 'integer', description: 'Its position, from 0' }],
     },
-    handler: ({ index }) =>
-      typeof index === 'number' && index in todos ? ok(todos.splice(index, 1)[0]) : failed(`no todo at ${index}`),
+    handler: ({ index }) => {
+      const at = index as number
+      return at in todos ? ok(todos.splice(at, 1)[0]) : failed(`no todo at ${at}`)
+    },
   },
 ])
 

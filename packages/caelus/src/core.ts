@@ -13,7 +13,7 @@ export interface Parameter {
   readonly array?: boolean
   /** May be left out, and the handler then receives nothing under this name. */
   readonly optional?: boolean
-  /** What the CLI and MCP supply when the arg is left out. Implies `optional`. */
+  /** What the handler receives when the arg is left out. Implies `optional`. */
   readonly default?: unknown
 }
 
@@ -135,7 +135,8 @@ export class Registry {
     return [...this.#registrations.values()]
   }
 
-  /** Always a promise, so a handler and a remote registry look the same to the caller.
+  /** Always a promise, so a handler and a remote registry look the same to the caller. The args are
+   *  checked with validate first: ones that don't fit are a failed outcome and the handler doesn't run.
    *  The handler runs synchronously up to its first await. */
   async invoke(name: string, args: Args): Promise<Outcome> {
     const registration = this.#registrations.get(name)

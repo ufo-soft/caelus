@@ -9,9 +9,8 @@ takes `amounts`, a list of integers, and `direction`, which is `up` or `down`. E
 keymap binds `alt+shift+up` to `increment` with `{ by: 10 }`, and its user keymap binds `alt+s` to
 `step` with a list.
 
-No surface in a page checks args or fills in a default, so every handler checks its own: a button
-passes none, and a key chord passes what its binding carries. Each page's `step` button always fails
-for that reason: `amounts` is required.
+The registry checks args and fills in defaults on every surface, so the handlers read their args as
+declared. A button passes no args, so each page's `step` button always fails: `amounts` is required.
 
 ## Browser
 

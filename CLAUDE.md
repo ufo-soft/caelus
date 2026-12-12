@@ -42,7 +42,7 @@ bar stays high. It is not hostility, and it is not a signal to give in.
 
 ```
 packages/caelus/     @ufo-soft/caelus
-  src/core.ts          Registry, Registration, Command, Parameter, Outcome, forward. The narrow waist.
+  src/core.ts          Registry, Registration, Command, Parameter, Outcome, validate, forward. The narrow waist.
   src/keybindings.ts   canonical, chordOf, parseKeymap, resolve, attach, keybindings. One file by design.
   test/                One test file per module. Fakes are small helpers in the test file.
 packages/cli/        @ufo-soft/caelus-cli: cli, optionOf, argsOf. A registry as a commander CLI.

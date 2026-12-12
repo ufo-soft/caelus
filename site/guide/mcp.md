@@ -91,7 +91,7 @@ message as the text. For the `add` command above, a call with
 
 ```json
 { "content": [{ "type": "text", "text": "[{\"text\":\"write the docs\",\"priority\":\"normal\",\"tags\":[\"docs\"]}]" }] }
-{ "content": [{ "type": "text", "text": "text must be a non-empty string" }], "isError": true }
+{ "content": [{ "type": "text", "text": "text must not be empty" }], "isError": true }
 ```
 
 ## Other transports

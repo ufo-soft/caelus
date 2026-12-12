@@ -23,8 +23,12 @@ A command name is the short way to write a binding with no args. The table holds
 
 In a keymap object, a binding always carries `args`. One without them is dropped.
 
-A binding's args are not checked against the command's parameters, and a parameter's default is not
-filled in. The handler receives the args as the keymap wrote them.
+A binding's args are [checked](./commands.md#checking) when the chord is pressed, as on any invoke: a
+parameter's default is filled in, and args that don't fit never reach the handler. They are not
+checked when the keymap loads.
+
+The listener does not report the outcome of an invoke. A binding whose args don't fit does nothing
+when pressed.
 
 ## The user keymap
 

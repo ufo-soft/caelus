@@ -15,7 +15,7 @@ Each parameter has a `name`, a `type`, and a `description`. Four more fields are
 |---|---|
 | `type` | `'string'`, `'integer'`, `'boolean'`, or `'json'`. A `json` arg is any JSON value. |
 | `optional` | The arg may be left out. |
-| `default` | The value the CLI and MCP surfaces pass when the arg is left out. A parameter with a default is optional. |
+| `default` | The value the handler receives when the arg is left out. A parameter with a default is optional. |
 | `enum` | The values a `string` arg may take. |
 | `array` | The arg is a list of `type`. |
 
@@ -25,10 +25,36 @@ A parameter is required unless it is optional or has a default. A `boolean` alwa
 `enum` applies to a `string`, and `array` to every type but `boolean`. On any other type they are
 ignored.
 
-The registry does not check args against the parameters, and it does not fill in a default. A handler
-receives whatever the caller passed, typed as `Readonly<Record<string, unknown>>`, and checks what it
-uses. The [CLI](./cli.md) and [MCP](./mcp.md) surfaces do both: they build their options and input
-schemas from the parameters. A [key chord](./keybindings.md) passes the args its binding carries.
+## Checking
+
+`invoke` checks args against the parameters before the handler runs. Args that don't fit are a failed
+outcome, and the handler does not run. For the `add` command above:
+
+| Args | Reason |
+|---|---|
+| `{}` | `text: required` |
+| `{ text: 'a', due: 'soon' }` | `due: expected an integer` |
+| `{ text: 'a', priority: 'urgent' }` | `priority: expected one of low, normal, high` |
+| `{ text: 'a', tags: ['docs', 3] }` | `tags: expected a list, each a string` |
+| `{ text: 'a', colour: 'red' }` | `colour: not a parameter` |
+
+Args with several problems name each one, separated by `; `.
+
+An arg that is left out takes its parameter's default. With `{ text: 'a' }`, the handler receives
+`{ text: 'a', priority: 'normal', top: false }`.
+
+`null` is a value, not a left-out arg. It takes no default, and only a `json` parameter accepts it.
+
+The handler receives the checked args, typed as `Readonly<Record<string, unknown>>`. The types do not
+record the check, so a handler casts what it reads. What the check cannot know stays with the handler:
+that a string is not empty, that an id exists.
+
+Every surface dispatches through `invoke`, so the check covers a [key chord](./keybindings.md), a
+button, and a [forwarder](./forwarding.md). The [CLI](./cli.md) and [MCP](./mcp.md) surfaces also
+check before they invoke, with their own messages.
+
+`validate(parameters, args)` is the same check as a function. It returns the checked args as an
+outcome and invokes nothing.
 
 ## Outcomes
 
@@ -51,12 +77,14 @@ returns.
 
 ```txt
 { kind: 'ok', data: 1 }
-{ kind: 'failed', reason: 'text must be a non-empty string' }
+{ kind: 'failed', reason: 'text must not be empty' }
+{ kind: 'failed', reason: 'text: required' }
 { kind: 'failed', reason: 'no command named remove' }
 ```
 
-`invoke(name, args)` always returns a promise, whether the handler is synchronous or not. An unknown
-name is a failed outcome, not an exception.
+`invoke(name, args)` always returns a promise, whether the handler is synchronous or not. The first
+failure is the handler's own, the second is the check's, and the third is an unknown name. None is an
+exception.
 
 ## Rendering data
 
