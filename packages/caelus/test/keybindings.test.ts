@@ -1,12 +1,18 @@
 import { describe, expect, it } from 'vitest'
 
 import { FAILED, Registry, ok } from '../src/core.js'
-import type { Args } from '../src/core.js'
+import type { Args, Parameter } from '../src/core.js'
 import { UNBIND, attach, canonical, chordOf, keybindings, parseKeymap, resolve } from '../src/keybindings.js'
 import type { Binding, Keymap } from '../src/keybindings.js'
 
 /** A resolved binding, as a table holds it. */
 const bound = (command: string, args: Args = {}): Binding => ({ command, args })
+
+/** What `open` takes in the tests that bind it with args. */
+const openParameters: Parameter[] = [
+  { name: 'path', type: 'string', description: 'The file', optional: true },
+  { name: 'lines', type: 'integer', description: 'Which lines', array: true, optional: true },
+]
 
 /** Captures the keydown listener so a test can fire events at it. */
 function target() {
@@ -304,7 +310,7 @@ describe('attach', () => {
     const registry = new Registry()
     registry.register({
       name: 'open',
-      command: { description: 'open', parameters: [] },
+      command: { description: 'open', parameters: openParameters },
       handler: (args) => (received.push(args), ok()),
     })
     const t = target()
@@ -436,7 +442,7 @@ describe('keybindings', () => {
     const registry = new Registry()
     registry.register({
       name: 'open',
-      command: { description: 'open', parameters: [] },
+      command: { description: 'open', parameters: openParameters },
       handler: (args) => (received.push(args), ok()),
     })
     const source = () => '[bindings]\n"cmd+n" = { command = "open", args = { path = "a.txt", lines = [1, 2] } }'

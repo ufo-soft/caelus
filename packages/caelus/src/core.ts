@@ -44,6 +44,55 @@ export function render(data: unknown): string {
   return JSON.stringify(data)
 }
 
+/** Args checked against a command's parameters, with defaults filled in: what a handler receives. An arg
+ *  left out stays out unless its parameter has a default. A failure names every problem. */
+export function validate(parameters: readonly Parameter[], args: Args): Outcome<Args> {
+  const values = parameters.map((p) => [p, valueOf(p, args)] as const)
+  const problems = [...strangers(parameters, args), ...values.flatMap(([p, value]) => problemOf(p, value) ?? [])]
+  if (problems.length > 0) return failed(problems.join('; '))
+  return ok(Object.fromEntries(values.filter(([, value]) => value !== undefined).map(([p, value]) => [p.name, value])))
+}
+
+/** The arg as given, or the parameter's default when it is left out. null is a value, so it takes no
+ *  default, and the arg is read from the args' own keys, not from what every object inherits. */
+function valueOf(p: Parameter, args: Args): unknown {
+  const given = Object.hasOwn(args, p.name) ? args[p.name] : undefined
+  return given === undefined ? defaultOf(p) : given
+}
+
+/** A boolean always has a default: false unless one is written. */
+const defaultOf = (p: Parameter): unknown => (p.type === 'boolean' ? p.default === true : p.default)
+
+/** One problem for each arg that no parameter describes. */
+const strangers = (parameters: readonly Parameter[], args: Args): string[] =>
+  Object.keys(args)
+    .filter((name) => !parameters.some((p) => p.name === name))
+    .map((name) => `${name}: not a parameter`)
+
+const FITS: Record<ParameterType, (value: unknown, p: Parameter) => boolean> = {
+  string: (value, p) => typeof value === 'string' && (!p.enum || p.enum.includes(value)),
+  integer: (value) => Number.isSafeInteger(value),
+  boolean: (value) => typeof value === 'boolean',
+  json: () => true,
+}
+
+const EXPECTED: Record<ParameterType, string> = {
+  string: 'a string',
+  integer: 'an integer',
+  boolean: 'true or false',
+  json: 'any value',
+}
+
+/** What is wrong with one parameter's value, if anything. An array is checked member by member. */
+function problemOf(p: Parameter, value: unknown): string | undefined {
+  if (value === undefined) return p.optional ? undefined : `${p.name}: required`
+  const fits = (one: unknown) => FITS[p.type](one, p)
+  const list = p.array === true && p.type !== 'boolean'
+  if (list ? Array.isArray(value) && value.every(fits) : fits(value)) return undefined
+  const expected = p.type === 'string' && p.enum ? `one of ${p.enum.join(', ')}` : EXPECTED[p.type]
+  return `${p.name}: expected ${list ? 'a list, each ' : ''}${expected}`
+}
+
 export type Handler = (args: Args) => Outcome | Promise<Outcome>
 
 export interface Registration {
@@ -91,6 +140,8 @@ export class Registry {
   async invoke(name: string, args: Args): Promise<Outcome> {
     const registration = this.#registrations.get(name)
     if (!registration) return failed(`no command named ${name}`)
-    return registration.handler(args)
+    const checked = validate(registration.command.parameters, args)
+    if (checked.kind === FAILED) return checked
+    return registration.handler(checked.data)
   }
 }
