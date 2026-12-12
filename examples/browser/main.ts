@@ -28,8 +28,9 @@ const isWhole = (value: unknown): value is number => Number.isInteger(value)
 const adjust = (sign: 1 | -1, by: unknown = 1) =>
   isWhole(by) ? ok((count += sign * by)) : failed('by must be a whole number')
 
-const step = (amounts: unknown, direction: unknown) => {
+const step = (amounts: unknown, direction: unknown = 'up') => {
   if (!Array.isArray(amounts) || !amounts.every(isWhole)) return failed('amounts must be a list of whole numbers')
+  if (direction !== 'up' && direction !== 'down') return failed('direction must be up or down')
   const total = amounts.reduce((sum, amount) => sum + amount, 0)
   return ok((count += direction === 'down' ? -total : total))
 }

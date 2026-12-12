@@ -29,8 +29,9 @@ export function counter(): { registry: Registry; current: () => number } {
   const adjusted = (sign: 1 | -1, by: unknown = 1) =>
     isWhole(by) ? ok(value(adjust.get(sign * by))) : failed('by must be a whole number')
 
-  const stepped = (amounts: unknown, direction: unknown) => {
+  const stepped = (amounts: unknown, direction: unknown = 'up') => {
     if (!Array.isArray(amounts) || !amounts.every(isWhole)) return failed('amounts must be a list of whole numbers')
+    if (direction !== 'up' && direction !== 'down') return failed('direction must be up or down')
     const total = amounts.reduce((sum, amount) => sum + amount, 0)
     return ok(value(adjust.get(direction === 'down' ? -total : total)))
   }

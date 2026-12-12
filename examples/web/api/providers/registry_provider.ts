@@ -22,10 +22,11 @@ export default class RegistryProvider {
       const adjust = async (sign: 1 | -1, by: unknown = 1) =>
         isWhole(by) ? ok(await counter.adjust(sign * by)) : failed('by must be a whole number')
 
-      const step = async (amounts: unknown, direction: unknown) =>
-        Array.isArray(amounts) && amounts.every(isWhole)
-          ? ok(await counter.step(amounts, direction === 'down' ? 'down' : 'up'))
-          : failed('amounts must be a list of whole numbers')
+      const step = async (amounts: unknown, direction: unknown = 'up') => {
+        if (!Array.isArray(amounts) || !amounts.every(isWhole)) return failed('amounts must be a list of whole numbers')
+        if (direction !== 'up' && direction !== 'down') return failed('direction must be up or down')
+        return ok(await counter.step(amounts, direction))
+      }
 
       const registry = new Registry()
       registry.register(
