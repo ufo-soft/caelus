@@ -9,9 +9,11 @@ export interface Binding {
   readonly args: Args
 }
 
-/** A config layer: chord to a command name, or to a binding when the command takes args. Defaults
- *  and the user patch are both one of these. */
-export type Keymap = Record<string, string | Binding>
+/** What a keymap holds under a chord: a command name, or a binding when the command takes args. */
+export type Entry = string | Binding
+
+/** A config layer: chord to entry. Defaults and the user patch are both one of these. */
+export type Keymap = Record<string, Entry>
 
 /** Canonical chord to binding, after merging the layers and dropping unbinds and unknown commands. */
 export type Table = ReadonlyMap<string, Binding>
@@ -24,28 +26,29 @@ export const UNBIND = 'unbind'
 export function parseKeymap(text: string): Outcome<Keymap> {
   try {
     const bindings = parse(text).bindings
-    const entries = isTable(bindings) ? Object.entries(bindings) : []
-    const written = entries.map(([chord, value]) => [chord, writtenOf(value)] as const)
-    const kept = written.filter((entry): entry is [string, string | Binding] => entry[1] !== undefined)
-    return ok(Object.fromEntries(kept))
+    return ok(isTable(bindings) ? mapValues(bindings, entryOf) : {})
   } catch (e) {
-    return failed(e instanceof Error ? e.message : String(e))
+    return failed(reasonOf(e))
   }
+}
+
+/** A value from a config file as a keymap entry: a command name, or a table naming a command. Args left
+ *  out are empty; args that are not a table make it no entry at all. */
+function entryOf(value: unknown): Entry | undefined {
+  if (typeof value === 'string') return value
+  if (!namesCommand(value)) return undefined
+  const { command, args = {} } = value
+  // the parser builds its tables with no prototype; a copy gives the handler ordinary objects at every depth
+  return isTable(args) ? { command, args: structuredClone(args) } : undefined
 }
 
 // a TOML date is an object too, and it is not a table
 const isTable = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value) && !(value instanceof Date)
 
-/** A value from a config file as a keymap entry: a command name, or a table naming a command. Args left
- *  out are empty; args that are not a table make it no binding at all. */
-function writtenOf(value: unknown): string | Binding | undefined {
-  if (typeof value === 'string') return value
-  if (!isTable(value) || typeof value.command !== 'string') return undefined
-  if (value.args === undefined) return { command: value.command, args: {} }
-  // the parser builds its tables with no prototype; a copy gives the handler ordinary objects at every depth
-  return isTable(value.args) ? { command: value.command, args: structuredClone(value.args) } : undefined
-}
+/** A table that names a command, whatever it holds as args. */
+const namesCommand = (value: unknown): value is { command: string; args?: unknown } =>
+  isTable(value) && typeof value.command === 'string'
 
 const MODIFIERS = ['cmd', 'ctrl', 'alt', 'shift'] as const
 type Modifier = (typeof MODIFIERS)[number]
@@ -138,24 +141,24 @@ function chord(mods: readonly string[], key: string): string {
  *  included. UNBIND, unknown commands, and entries that are neither a name nor a binding remove the chord. */
 export function resolve(defaults: Keymap, patch: Keymap, registry: Registry): Table {
   const merged = { ...canonicalized(defaults), ...canonicalized(patch) }
-  const written = Object.entries(merged).filter(([, entry]) => typeof entry === 'string' || isBinding(entry))
-  const bindings = written.map(([chord, entry]) => [chord, bindingOf(entry)] as const)
+  const bindings = Object.entries(mapValues(merged, bindingOf))
   return new Map(bindings.filter(([, { command }]) => command !== UNBIND && registry.retrieve(command)))
 }
 
-// a layer's type is a promise the file behind it may not keep, so an entry is checked before it is read
-const isBinding = (entry: unknown): entry is Binding =>
-  isTable(entry) && typeof entry.command === 'string' && isTable(entry.args)
-
 /** Re-key a layer by canonical chord, dropping entries that don't parse. */
 function canonicalized(layer: Keymap): Keymap {
-  const entries = Object.entries(layer).map(([chord, written]) => [canonical(chord), written])
+  const entries = Object.entries(layer).map(([chord, entry]) => [canonical(chord), entry])
   return Object.fromEntries(entries.filter(([key]) => key))
 }
 
-/** A bare name is that command with no arguments. */
-const bindingOf = (written: string | Binding): Binding =>
-  typeof written === 'string' ? { command: written, args: {} } : written
+/** A keymap entry as a binding: a bare name is that command with no args. A layer's type is a promise
+ *  the file behind it may not keep, so anything that is neither a name nor a binding is undefined. */
+function bindingOf(entry: unknown): Binding | undefined {
+  if (typeof entry === 'string') return { command: entry, args: {} }
+  return isBinding(entry) ? entry : undefined
+}
+
+const isBinding = (entry: unknown): entry is Binding => namesCommand(entry) && isTable(entry.args)
 
 /** What attach() adds its keydown listener to: anything with add/removeEventListener. */
 export type KeyTarget = Pick<EventTarget, 'addEventListener' | 'removeEventListener'>
@@ -216,6 +219,15 @@ async function read(source?: Source): Promise<Outcome<Keymap>> {
   try {
     return parseKeymap(await source())
   } catch (e) {
-    return failed(e instanceof Error ? e.message : String(e))
+    return failed(reasonOf(e))
   }
+}
+
+/** A thrown value as an outcome's reason. */
+const reasonOf = (e: unknown): string => (e instanceof Error ? e.message : String(e))
+
+/** A record with each value passed through `f`, leaving out the ones `f` returns undefined for. */
+function mapValues<A, B>(record: Record<string, A>, f: (value: A) => B | undefined): Record<string, B> {
+  const entries = Object.entries(record).map(([key, value]) => [key, f(value)] as const)
+  return Object.fromEntries(entries.filter((entry): entry is [string, B] => entry[1] !== undefined))
 }
