@@ -29,7 +29,7 @@ npm run desktop  # builds, then opens examples/desktop in an Electron window
 
 ## Examples
 
-Each example is the same app, a counter with three commands, built as a
+Each example is the same app, a counter with four commands, built as a
 different architecture. They deliberately share no code: what stays constant
 is the behavior, so the only variable between them is where the registry
 lives and how surfaces reach it. Within one example, the processes do share

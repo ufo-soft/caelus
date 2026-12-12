@@ -32,7 +32,7 @@ const registry = new Registry()
 registry.register(
   forward(commands, async (name, args) => {
     const outcome = await window.caelus.send(name, args)
-    log(name)
+    log(outcome.kind === OK ? name : `${name}: ${outcome.reason}`)
     if (outcome.kind === OK) render(outcome.data)
     return outcome
   }),
@@ -65,24 +65,29 @@ $('buttons').replaceChildren(
 const defaults = {
   'alt+up': 'increment',
   'alt+down': 'decrement',
+  'alt+shift+up': { command: 'increment', args: { by: 10 } },
+  'alt+shift+down': { command: 'decrement', args: { by: 10 } },
   'alt+r': 'reset',
   'alt+l': 'clearLog',
 }
 
 const keymap = $<HTMLTextAreaElement>('keymap')
-keymap.value = `[bindings]\n"alt+0" = "reset"\n"alt+l" = "unbind"\n`
+keymap.value = `[bindings]
+"alt+0" = "reset"
+"alt+l" = "unbind"
+"alt+s" = { command = "step", args = { amounts = [1, 2, 3], direction = "down" } }
+`
 
 const kb = keybindings(registry, defaults, () => keymap.value)
 kb.attach()
 
+const cell = (textContent: string) => Object.assign(document.createElement('td'), { textContent })
+
 const renderTable = () => {
   $('table').replaceChildren(
-    ...[...kb.table].map(([chord, { command }]) => {
+    ...[...kb.table].map(([chord, { command, args }]) => {
       const row = document.createElement('tr')
-      row.append(
-        Object.assign(document.createElement('td'), { textContent: chord }),
-        Object.assign(document.createElement('td'), { textContent: command }),
-      )
+      row.append(cell(chord), cell(command), cell(Object.keys(args).length ? JSON.stringify(args) : ''))
       return row
     }),
   )

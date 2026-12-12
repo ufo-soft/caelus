@@ -2,15 +2,16 @@
 // whose send() is a dispatch into the REST client. clearLog is the one command that lives
 // in the page. Same descriptions as the server binds, compiled in from the API's source.
 import { OK, Registry, failed, forward, ok } from '@ufo-soft/caelus'
-import type { Send } from '@ufo-soft/caelus'
+import type { Args, Send } from '@ufo-soft/caelus'
 import { keybindings } from '@ufo-soft/caelus/keybindings'
 
 import { commands } from '../api/registry/descriptions.js'
 import { counter } from './api.js'
 
-// The REST client is the whole REST-to-command mapping. Checked here, not in the client,
-// so the client stays the ordinary one it was: a described command with no call fails to compile.
-counter satisfies Record<keyof typeof commands, () => Promise<number>>
+// The REST client is the whole REST-to-command mapping: a command's args are its call's body.
+// Checked here, not in the client, so the client stays the ordinary one it was: a described
+// command with no call fails to compile.
+counter satisfies Record<keyof typeof commands, (body: Args) => Promise<number>>
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T
 
@@ -28,10 +29,12 @@ const reason = (error: unknown) => (error instanceof Error ? error.message : Str
 
 // --- commands --------------------------------------------------------------------
 
-// A name goes in, the matching REST call goes out. A failed request is a failed Outcome.
-const send: Send = async (name) => {
+// A name and its args go in, the matching REST call goes out. A failed request is a failed Outcome,
+// and that includes a body the API refused.
+const send: Send = async (name, args) => {
   try {
-    return ok(await counter[name as keyof typeof counter]())
+    const call: (body: Args) => Promise<number> = counter[name as keyof typeof commands]
+    return ok(await call(args))
   } catch (error) {
     return failed(reason(error))
   }
@@ -78,24 +81,29 @@ $('buttons').replaceChildren(
 const defaults = {
   'alt+up': 'increment',
   'alt+down': 'decrement',
+  'alt+shift+up': { command: 'increment', args: { by: 10 } },
+  'alt+shift+down': { command: 'decrement', args: { by: 10 } },
   'alt+r': 'reset',
   'alt+l': 'clearLog',
 }
 
 const keymap = $<HTMLTextAreaElement>('keymap')
-keymap.value = `[bindings]\n"alt+0" = "reset"\n"alt+l" = "unbind"\n`
+keymap.value = `[bindings]
+"alt+0" = "reset"
+"alt+l" = "unbind"
+"alt+s" = { command = "step", args = { amounts = [1, 2, 3], direction = "down" } }
+`
 
 const kb = keybindings(registry, defaults, () => keymap.value)
 kb.attach()
 
+const cell = (textContent: string) => Object.assign(document.createElement('td'), { textContent })
+
 const renderTable = () => {
   $('table').replaceChildren(
-    ...[...kb.table].map(([chord, { command }]) => {
+    ...[...kb.table].map(([chord, { command, args }]) => {
       const row = document.createElement('tr')
-      row.append(
-        Object.assign(document.createElement('td'), { textContent: chord }),
-        Object.assign(document.createElement('td'), { textContent: command }),
-      )
+      row.append(cell(chord), cell(command), cell(Object.keys(args).length ? JSON.stringify(args) : ''))
       return row
     }),
   )
