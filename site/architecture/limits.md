@@ -9,7 +9,7 @@ What Caelus does not do, as of this version.
 - A parameter's `default` is filled in by the CLI and MCP surfaces only. A key chord, a button, or a
   forwarder that leaves the arg out passes nothing for it.
 - A `json` parameter is any JSON value. Its structure is not described to an MCP host or in the
-  CLI's help, and no surface checks it.
+  CLI's help, and no surface checks that structure. The CLI checks only that the text parses.
 - `enum` on a type other than `string`, and `array` on a `boolean`, are accepted and ignored.
 - An outcome is a single value. There is no streaming or progress reporting.
 
@@ -30,7 +30,8 @@ What Caelus does not do, as of this version.
 - The CLI has long options only, named after the parameters. There are no positional arguments or
   short flags.
 - A list on the CLI is space-separated or written by repeating the option. There is no
-  comma-separated form.
+  comma-separated form, and no way to pass an empty list: an option given no values is a usage
+  error. MCP accepts `[]`.
 - A `json` value on the CLI is inline text. It cannot be read from a file or from stdin.
 - A parameter whose name starts with `no-` cannot be a CLI option, whatever its type: the CLI reads
   `--no-name` as turning `name` off. `cli()` rejects with an error that names the parameter. MCP

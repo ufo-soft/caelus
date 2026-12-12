@@ -35,7 +35,7 @@ The `[bindings]` table maps chords to command names or bindings. It is a patch o
 chord in both takes the user's entry whole, args included, and a chord only in the defaults stays. A
 chord mapped to `unbind` is removed.
 
-A binding is an inline table with a `command` and a table of `args`. Leaving `args` out means no
+A binding is written in braces, with a `command` and its `args`. Leaving `args` out means no
 args. An entry that is neither a command name nor a binding is ignored, and a document with no
 `[bindings]` table is an empty patch.
 

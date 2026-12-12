@@ -85,7 +85,8 @@ the schema does not name. The rules match the [CLI](./cli.md)'s.
 | `failed(reason)` | One text block with the reason, marked `isError`. |
 
 Invalid arguments and a handler that throws also come back as results marked `isError`, with the
-message as the text. For the `add` command above:
+message as the text. For the `add` command above, a call with
+`{ "text": "write the docs", "tags": ["docs"] }` and then one with `{ "text": "" }` return:
 
 ```json
 { "content": [{ "type": "text", "text": "[{\"text\":\"write the docs\",\"priority\":\"normal\",\"tags\":[\"docs\"]}]" }] }
