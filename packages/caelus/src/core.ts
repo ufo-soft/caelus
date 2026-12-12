@@ -47,10 +47,15 @@ export function render(data: unknown): string {
 /** Args checked against a command's parameters, with defaults filled in: what a handler receives. An arg
  *  left out stays out unless its parameter has a default. A failure names every problem. */
 export function validate(parameters: readonly Parameter[], args: Args): Outcome<Args> {
-  const values = parameters.map((p) => [p, valueOf(p, args)] as const)
-  const problems = [...strangers(parameters, args), ...values.flatMap(([p, value]) => problemOf(p, value) ?? [])]
-  if (problems.length > 0) return failed(problems.join('; '))
-  return ok(Object.fromEntries(values.filter(([, value]) => value !== undefined).map(([p, value]) => [p.name, value])))
+  const misfits = parameters.map((p) => problemOf(p, valueOf(p, args))).filter((problem) => problem !== undefined)
+  const problems = [...strangers(parameters, args), ...misfits]
+  return problems.length > 0 ? failed(problems.join('; ')) : ok(filled(parameters, args))
+}
+
+/** Each parameter's value under its name, leaving out the parameters that have none. */
+function filled(parameters: readonly Parameter[], args: Args): Args {
+  const pairs = parameters.map((p) => [p.name, valueOf(p, args)] as const)
+  return Object.fromEntries(pairs.filter(([, value]) => value !== undefined))
 }
 
 /** The arg as given, or the parameter's default when it is left out. null is a value, so it takes no
@@ -69,28 +74,40 @@ const strangers = (parameters: readonly Parameter[], args: Args): string[] =>
     .filter((name) => !parameters.some((p) => p.name === name))
     .map((name) => `${name}: not a parameter`)
 
-const FITS: Record<ParameterType, (value: unknown, p: Parameter) => boolean> = {
-  string: (value, p) => typeof value === 'string' && (!p.enum || p.enum.includes(value)),
-  integer: (value) => Number.isSafeInteger(value),
-  boolean: (value) => typeof value === 'boolean',
-  json: () => true,
-}
-
-const EXPECTED: Record<ParameterType, string> = {
-  string: 'a string',
-  integer: 'an integer',
-  boolean: 'true or false',
-  json: 'any value',
-}
-
-/** What is wrong with one parameter's value, if anything. An array is checked member by member. */
+/** What is wrong with one parameter's value, if anything: it is missing, or it does not fit. */
 function problemOf(p: Parameter, value: unknown): string | undefined {
   if (value === undefined) return p.optional ? undefined : `${p.name}: required`
-  const fits = (one: unknown) => FITS[p.type](one, p)
-  const list = p.array === true && p.type !== 'boolean'
-  if (list ? Array.isArray(value) && value.every(fits) : fits(value)) return undefined
-  const expected = p.type === 'string' && p.enum ? `one of ${p.enum.join(', ')}` : EXPECTED[p.type]
-  return `${p.name}: expected ${list ? 'a list, each ' : ''}${expected}`
+  const check = checkOf(p)
+  return check.fits(value) ? undefined : `${p.name}: expected ${check.expected}`
+}
+
+/** A test for one value, and the words for what passes it. */
+interface Check {
+  readonly fits: (value: unknown) => boolean
+  readonly expected: string
+}
+
+const CHECKS: Record<ParameterType, Check> = {
+  string: { fits: (value) => typeof value === 'string', expected: 'a string' },
+  integer: { fits: Number.isSafeInteger, expected: 'an integer' },
+  boolean: { fits: (value) => typeof value === 'boolean', expected: 'true or false' },
+  json: { fits: () => true, expected: 'any value' },
+}
+
+const oneOf = (choices: readonly string[]): Check => ({
+  fits: (value) => choices.includes(value as string),
+  expected: `one of ${choices.join(', ')}`,
+})
+
+const listOf = (member: Check): Check => ({
+  fits: (value) => Array.isArray(value) && value.every(member.fits),
+  expected: `a list, each ${member.expected}`,
+})
+
+/** What a parameter accepts. An enum applies only to a string, and a list to anything but a boolean. */
+function checkOf(p: Parameter): Check {
+  const one = p.type === 'string' && p.enum ? oneOf(p.enum) : CHECKS[p.type]
+  return p.array && p.type !== 'boolean' ? listOf(one) : one
 }
 
 export type Handler = (args: Args) => Outcome | Promise<Outcome>
