@@ -18,6 +18,17 @@ import type { Args, Outcome, Parameter, ParameterType, Registry } from '@ufo-sof
 export function mcp(registry: Registry, info: Implementation): McpServer {
   // declared up front so an empty registry still answers tools/list instead of "method not found"
   const server = new McpServer(info, { capabilities: { tools: {} } })
+  // zod reads a field off whatever the arguments inherit, so a parameter named like a member of every object,
+  // such as `toString`, is never absent. The SDK validates a copy that inherits nothing instead. The method is
+  // private in the SDK's types: an SDK without it still serves, and a test names it.
+  const internals = server as unknown as {
+    validateToolInput?: (tool: unknown, args: unknown, toolName: string) => Promise<unknown>
+  }
+  const validate = internals.validateToolInput?.bind(server)
+  if (validate) {
+    internals.validateToolInput = (tool, args, toolName) =>
+      validate(tool, Object.assign(Object.create(null), args), toolName)
+  }
   for (const { name, command } of registry.all()) {
     server.registerTool(
       name,

@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { z } from 'zod/v4'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
+import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 
 import { Registry, failed, ok } from '@ufo-soft/caelus'
 import type { Args, Parameter } from '@ufo-soft/caelus'
@@ -241,6 +242,79 @@ describe('mcp', () => {
     expect(JSON.stringify(result.content)).toContain('colour')
     expect(received).toEqual([])
     expect(tools[0].inputSchema).toMatchObject({ additionalProperties: false })
+  })
+
+  it('a parameter named like something every object inherits is read from the arguments themselves', async () => {
+    const received: Args[] = []
+    const registry = new Registry()
+    registry.register({
+      name: 'run',
+      command: {
+        description: 'Run it',
+        parameters: [
+          { ...note, name: 'toString' },
+          { ...count, name: 'valueOf' },
+          { ...verbose, name: 'constructor' },
+          { ...color, name: 'hasOwnProperty' },
+          { ...meta, name: 'isPrototypeOf' },
+          { ...tags, name: 'toLocaleString' },
+        ],
+      },
+      handler: (args) => {
+        received.push(args)
+        return ok()
+      },
+    })
+    const client = await connected(registry)
+    const call = (args?: Args) => client.callTool({ name: 'run', ...(args && { arguments: args }) })
+    const refusal = async (args?: Args) => {
+      const result = await call(args)
+      return result.isError ? JSON.stringify(result.content) : 'not refused'
+    }
+    const everyOne: Args = {
+      toString: 'short',
+      valueOf: 2,
+      constructor: true,
+      hasOwnProperty: 'green',
+      isPrototypeOf: { k: 1 },
+      toLocaleString: ['a'],
+    }
+
+    expect((await call({ valueOf: 2 })).isError).toBeFalsy()
+    expect((await call(everyOne)).isError).toBeFalsy()
+    const handed: Args[] = [{ valueOf: 2, constructor: false, hasOwnProperty: 'red' }, everyOne]
+    expect(received).toEqual(handed)
+
+    // valueOf is the one required parameter, so it alone is missing when nothing is given
+    const nothingGiven = await refusal({})
+    expect(nothingGiven).toContain('valueOf')
+    expect(nothingGiven).not.toContain('toString')
+    expect(await refusal()).toBe(nothingGiven) // a call may leave the arguments field out altogether
+    const wrongType = await refusal({ valueOf: 2, toString: 5 })
+    expect(wrongType).toContain('toString')
+    expect(wrongType).not.toContain('constructor')
+  })
+
+  it('such a parameter is listed exactly like one with an ordinary name', async () => {
+    const registry = new Registry()
+    registry.register(
+      ['toString', 'remark'].map((name) => ({
+        name: `with-${name}`,
+        command: { description: 'Same', parameters: [{ ...note, name }] },
+        handler: () => ok(),
+      })),
+    )
+
+    const { tools } = await (await connected(registry)).listTools()
+    const [inherited, ordinary] = tools.map((t) => JSON.stringify(t.inputSchema))
+
+    expect(inherited).toBe(ordinary.replace('"remark"', '"toString"'))
+  })
+
+  // mcp() wraps this method to do the above. The SDK's types mark it private, and mcp() carries on without the
+  // wrapping when it is missing, so this is where an SDK release that renames it is named
+  it('the SDK still validates a tool call through McpServer.validateToolInput', () => {
+    expect(typeof (McpServer.prototype as unknown as Record<string, unknown>).validateToolInput).toBe('function')
   })
 
   it('an empty registry still answers tools/list', async () => {
