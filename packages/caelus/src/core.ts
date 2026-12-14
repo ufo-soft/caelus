@@ -51,16 +51,17 @@ export function render(data: unknown): string {
  *  that are no object at all are one. */
 export function validate(parameters: readonly Parameter[], args: Args): Outcome<Args> {
   if (typeof args !== 'object' || args === null || Array.isArray(args)) return failed('args: expected an object')
-  const unmet = parameters.map((p) => problemOf(p, valueOf(p, args))).filter((problem) => problem !== undefined)
+  const copies = parameters.map((p) => [p, copyOf(valueOf(p, args))] as const)
+  const unmet = copies.map(([p, copy]) => problemOf(p, copy)).filter((problem) => problem !== undefined)
   const problems = [...strangers(parameters, args), ...unmet]
-  return problems.length > 0 ? failed(problems.join('; ')) : ok(handlerArgs(parameters, args))
+  return problems.length > 0 ? failed(problems.join('; ')) : ok(handlerArgs(copies))
 }
 
-/** Each parameter's value under its name, leaving out the parameters that have none. A copy, so a handler
- *  that changes its args changes nothing a caller passed, a keymap holds or a description declares. */
-function handlerArgs(parameters: readonly Parameter[], args: Args): Args {
-  const pairs = parameters.map((p) => [p.name, valueOf(p, args)] as const)
-  return copyOf(Object.fromEntries(pairs.filter(([, value]) => value !== undefined)))
+/** Each copy under its parameter's name, leaving out the parameters that have none. Made of copies, so a
+ *  handler that changes its args changes nothing a caller passed, a keymap holds or a description declares. */
+function handlerArgs(copies: readonly (readonly [Parameter, unknown])[]): Args {
+  const pairs = copies.map(([p, copy]) => [p.name, copy] as const)
+  return Object.fromEntries(pairs.filter(([, copy]) => copy !== undefined))
 }
 
 /** The arg as given, or the parameter's default when it is left out. null is a value, so it takes no
@@ -96,7 +97,7 @@ const CHECKS: Record<ParameterType, Check> = {
   string: { fits: (value) => typeof value === 'string', expected: 'a string' },
   integer: { fits: Number.isSafeInteger, expected: 'an integer' },
   boolean: { fits: (value) => typeof value === 'boolean', expected: 'true or false' },
-  json: { fits: isPlainData, expected: 'plain data' },
+  json: { fits: (value) => value !== UNCOPYABLE, expected: 'plain data' },
 }
 
 const oneOf = (choices: readonly string[]): Check => ({
@@ -116,16 +117,20 @@ function checkOf(p: Parameter): Check {
   return p.array && p.type !== 'boolean' ? listOf(one) : one
 }
 
-/** A deep copy of plain data. Throws on what can't be copied, such as a function. */
-const copyOf = <T>(data: T): T => structuredClone(data)
+/** What copyOf returns for a value that can't be copied, such as a function. It fits no type. */
+const UNCOPYABLE = Symbol('uncopyable')
 
-/** Whether a value is plain data, which is to say whether it can be copied. */
-function isPlainData(value: unknown): boolean {
+/** The kinds of value that can't be changed, so each is its own copy. */
+const UNCHANGEABLE = ['string', 'number', 'boolean', 'undefined', 'bigint']
+
+/** A deep copy of a value, made before it is checked, so the copy that shows a value to be plain data is
+ *  the one the handler gets. */
+function copyOf(value: unknown): unknown {
+  if (value === null || UNCHANGEABLE.includes(typeof value)) return value
   try {
-    copyOf(value)
-    return true
+    return structuredClone(value)
   } catch {
-    return false
+    return UNCOPYABLE
   }
 }
 
