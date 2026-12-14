@@ -51,7 +51,7 @@ export function render(data: unknown): string {
  *  that are no object at all are one. */
 export function validate(parameters: readonly Parameter[], args: Args): Outcome<Args> {
   if (typeof args !== 'object' || args === null || Array.isArray(args)) return failed('args: expected an object')
-  const copies = parameters.map((p) => [p, copyOf(valueOf(p, args))] as const)
+  const copies = parameters.map((p) => [p, copyOf(p, valueOf(p, args))] as const)
   const unmet = copies.map(([p, copy]) => problemOf(p, copy)).filter((problem) => problem !== undefined)
   const problems = [...strangers(parameters, args), ...unmet]
   return problems.length > 0 ? failed(problems.join('; ')) : ok(handlerArgs(copies))
@@ -117,16 +117,18 @@ function checkOf(p: Parameter): Check {
   return p.array && p.type !== 'boolean' ? listOf(one) : one
 }
 
-/** What copyOf returns for a value that can't be copied, such as a function. It fits no type. */
+/** What plainCopy returns for a value that can't be copied, such as a function. Only a json value can be one. */
 const UNCOPYABLE = Symbol('uncopyable')
 
-/** The kinds of value that can't be changed, so each is its own copy. */
-const UNCHANGEABLE = ['string', 'number', 'boolean', 'undefined', 'bigint']
+/** A value copied the way its parameter's type needs, before it is checked. For json the copy is the
+ *  check. A list of any other type is copied one level deep: its members can't be changed once they pass. */
+function copyOf(p: Parameter, value: unknown): unknown {
+  if (p.type === 'json') return plainCopy(value)
+  return Array.isArray(value) ? [...value] : value
+}
 
-/** A deep copy of a value, made before it is checked, so the copy that shows a value to be plain data is
- *  the one the handler gets. */
-function copyOf(value: unknown): unknown {
-  if (value === null || UNCHANGEABLE.includes(typeof value)) return value
+/** A deep copy of plain data, or UNCOPYABLE for what can't be copied, such as a function. */
+function plainCopy(value: unknown): unknown {
   try {
     return structuredClone(value)
   } catch {

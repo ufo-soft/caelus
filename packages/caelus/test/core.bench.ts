@@ -16,6 +16,7 @@ const meta: Parameter = { name: 'meta', type: 'json', description: 'Anything els
 
 const primitives = [text, count, loud, color]
 const tenTags = Array.from({ length: 10 }, (_, i) => `tag-${i}`)
+const thousandTags = Array.from({ length: 1000 }, (_, i) => `tag-${i}`)
 const profile = { w: 390, h: 844, touch: true }
 const actions = Array.from({ length: 1000 }, (_, i) => ({ type: 'click', selector: `#item-${i}` }))
 
@@ -32,6 +33,10 @@ describe('validate', () => {
     validate([tags], { tags: tenTags })
   })
 
+  bench('a list of 1,000 strings', () => {
+    validate([tags], { tags: thousandTags })
+  })
+
   bench('a small json value', () => {
     validate([meta], { meta: profile })
   })
@@ -39,8 +44,23 @@ describe('validate', () => {
   bench('a large json value', () => {
     validate([meta], { meta: actions })
   })
+})
 
-  bench('four primitives, one of the wrong type', () => {
+// a refused call: one arg is of the wrong type, and the others are what the case names
+describe('validate, refused', () => {
+  bench('four primitives', () => {
     validate(primitives, { text: 'hi', count: 'three', loud: true, color: 'red' })
+  })
+
+  bench('a list of 10 strings', () => {
+    validate([tags, count], { tags: tenTags, count: 'three' })
+  })
+
+  bench('a list of 1,000 strings', () => {
+    validate([tags, count], { tags: thousandTags, count: 'three' })
+  })
+
+  bench('a large json value', () => {
+    validate([meta, count], { meta: actions, count: 'three' })
   })
 })
