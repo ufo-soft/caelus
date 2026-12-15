@@ -51,16 +51,18 @@ export function render(data: unknown): string {
  *  that are no object at all are one. */
 export function validate(parameters: readonly Parameter[], args: Args): Outcome<Args> {
   if (typeof args !== 'object' || args === null || Array.isArray(args)) return failed('args: expected an object')
-  const unmet = parameters.map((p) => problemOf(p, valueOf(p, args))).filter((problem) => problem !== undefined)
+  // copied before they are checked, so what was checked is what the handler gets
+  const copies = parameters.map((p) => copyOf(p, valueOf(p, args)))
+  const unmet = parameters.map((p, i) => problemOf(p, copies[i])).filter((problem) => problem !== undefined)
   const problems = [...strangers(parameters, args), ...unmet]
-  return problems.length > 0 ? failed(problems.join('; ')) : ok(handlerArgs(parameters, args))
+  return problems.length > 0 ? failed(problems.join('; ')) : ok(handlerArgs(parameters, copies))
 }
 
-/** Each parameter's value under its name, leaving out the parameters that have none. A copy, so a handler
- *  that changes its args changes nothing a caller passed, a keymap holds or a description declares. */
-function handlerArgs(parameters: readonly Parameter[], args: Args): Args {
-  const pairs = parameters.map((p) => [p.name, valueOf(p, args)] as const)
-  return copyOf(Object.fromEntries(pairs.filter(([, value]) => value !== undefined)))
+/** Each copy under its parameter's name, leaving out the parameters that have none. Made of copies, so a
+ *  handler that changes its args changes nothing a caller passed, a keymap holds or a description declares. */
+function handlerArgs(parameters: readonly Parameter[], copies: readonly unknown[]): Args {
+  const pairs = parameters.map((p, i) => [p.name, copies[i]] as const)
+  return Object.fromEntries(pairs.filter(([, copy]) => copy !== undefined))
 }
 
 /** The arg as given, or the parameter's default when it is left out. null is a value, so it takes no
@@ -79,11 +81,12 @@ const strangers = (parameters: readonly Parameter[], args: Args): string[] =>
     .filter((name) => !parameters.some((p) => p.name === name))
     .map((name) => `${name}: not a parameter`)
 
-/** What is wrong with one parameter's value, if anything: it is missing, or it does not fit. */
-function problemOf(p: Parameter, value: unknown): string | undefined {
-  if (value === undefined) return p.optional ? undefined : `${p.name}: required`
+/** What is wrong with one parameter's value, going by its copy, if anything: it is missing, it could not be
+ *  copied, or it does not fit. */
+function problemOf(p: Parameter, copy: unknown): string | undefined {
+  if (copy === undefined) return p.optional ? undefined : `${p.name}: required`
   const check = checkOf(p)
-  return check.fits(value) ? undefined : `${p.name}: expected ${check.expected}`
+  return copy !== UNCOPYABLE && check.fits(copy) ? undefined : `${p.name}: expected ${check.expected}`
 }
 
 /** A test for one value, and the words for what passes it. */
@@ -96,7 +99,8 @@ const CHECKS: Record<ParameterType, Check> = {
   string: { fits: (value) => typeof value === 'string', expected: 'a string' },
   integer: { fits: Number.isSafeInteger, expected: 'an integer' },
   boolean: { fits: (value) => typeof value === 'boolean', expected: 'true or false' },
-  json: { fits: isPlainData, expected: 'plain data' },
+  // nothing left to test: a json value is plain data if it could be copied, and problemOf refuses one that couldn't
+  json: { fits: () => true, expected: 'plain data' },
 }
 
 const oneOf = (choices: readonly string[]): Check => ({
@@ -104,28 +108,38 @@ const oneOf = (choices: readonly string[]): Check => ({
   expected: `one of ${choices.join(', ')}`,
 })
 
-// spread before testing: every() skips a hole in a list, and a hole is no member
 const listOf = (member: Check): Check => ({
-  fits: (value) => Array.isArray(value) && [...value].every((one) => member.fits(one)),
+  fits: (value) => Array.isArray(value) && value.every((one) => member.fits(one)),
   expected: `a list, each ${member.expected}`,
 })
 
 /** What a parameter accepts. An enum applies only to a string, and a list to anything but a boolean. */
 function checkOf(p: Parameter): Check {
   const one = p.type === 'string' && p.enum ? oneOf(p.enum) : CHECKS[p.type]
-  return p.array && p.type !== 'boolean' ? listOf(one) : one
+  return takesList(p) ? listOf(one) : one
 }
 
-/** A deep copy of plain data. Throws on what can't be copied, such as a function. */
-const copyOf = <T>(data: T): T => structuredClone(data)
+/** Whether a parameter takes a list. `array` is ignored on a boolean. */
+const takesList = (p: Parameter): boolean => Boolean(p.array) && p.type !== 'boolean'
 
-/** Whether a value is plain data, which is to say whether it can be copied. */
-function isPlainData(value: unknown): boolean {
+/** What plainCopy returns in place of a copy, for a value that can't be copied, such as a function.
+ *  problemOf refuses it. */
+const UNCOPYABLE = Symbol('uncopyable')
+
+/** A value copied the way its parameter's type needs, before it is checked. A json value is cloned, and the
+ *  clone is its check. A list of any other type is spread: its members can't be changed once they pass, and
+ *  a hole becomes undefined, which fits no type. Any other value is handed over unread. */
+function copyOf(p: Parameter, value: unknown): unknown {
+  if (p.type === 'json') return plainCopy(value)
+  return takesList(p) && Array.isArray(value) ? [...value] : value
+}
+
+/** A deep copy of plain data, or UNCOPYABLE for what can't be copied, such as a function. */
+function plainCopy(value: unknown): unknown {
   try {
-    copyOf(value)
-    return true
+    return structuredClone(value)
   } catch {
-    return false
+    return UNCOPYABLE
   }
 }
 

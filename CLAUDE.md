@@ -45,6 +45,7 @@ packages/caelus/     @ufo-soft/caelus
   src/core.ts          Registry, Registration, Command, Parameter, Outcome, validate, forward. The narrow waist.
   src/keybindings.ts   canonical, chordOf, parseKeymap, resolve, attach, keybindings. One file by design.
   test/                One test file per module. Fakes are small helpers in the test file.
+    core.bench.ts        Times validate, one case per shape of args. Run by npm run bench, not by npm test.
 packages/cli/        @ufo-soft/caelus-cli: cli, optionOf, argsOf. A registry as a commander CLI.
 packages/mcp/        @ufo-soft/caelus-mcp: mcp, stdio, shapeOf, resultOf. A registry as an MCP server (official SDK).
 test/                Tests that need more than one package.
@@ -77,7 +78,13 @@ Keep modules to one file until a file genuinely can't be read in one sitting.
 ```sh
 npm run build        # tsc -b: type-checks and builds every package in dependency order
 npm test             # builds, then vitest run across every package
+npm run bench        # vitest bench: times validate, to compare two versions of the code on one machine
 ```
+
+The bench is not run in CI and has no pass or fail threshold. Record one version with
+`npm run bench -- --outputJson <file>`, then compare another with `npm run bench -- --compare <file>`. Run
+each version several times and compare the medians: separate runs can differ by 15% or more, whatever
+their `rme` says.
 
 Packages are TypeScript project references, so a package that imports another resolves it through the
 built `dist/`, the same way a consumer does. Run the tests after any change under `packages/`.

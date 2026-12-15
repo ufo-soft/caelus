@@ -38,6 +38,8 @@ const color: Parameter = { name: 'color', type: 'string', description: 'Which', 
 const tags: Parameter = { name: 'tags', type: 'string', description: 'Labels', array: true, optional: true }
 const ids: Parameter = { name: 'ids', type: 'integer', description: 'Which ones', array: true, optional: true }
 const meta: Parameter = { name: 'meta', type: 'json', description: 'Anything else', optional: true }
+const colors: Parameter = { name: 'colors', type: 'string', description: 'Some', enum: ['red', 'green'], array: true }
+const metas: Parameter = { name: 'metas', type: 'json', description: 'Anything, repeated', array: true }
 
 const trivial = (name: string): Registration => ({
   name,
@@ -285,11 +287,44 @@ describe('validate', () => {
     expect(validate([ids], { ids: [1, 'x'] })).toEqual(failed('ids: expected a list, each an integer'))
   })
 
-  it('a list with a hole in it does not fit', () => {
-    const holed: number[] = [1]
-    holed[2] = 2
+  it('a list with a hole in it does not fit, unless its members are json', () => {
+    const holed = <T>(member: T): T[] => Object.assign([], { 0: member, 2: member })
 
-    expect(validate([ids], { ids: holed })).toEqual(failed('ids: expected a list, each an integer'))
+    expect(validate([ids], { ids: holed(1) })).toEqual(failed('ids: expected a list, each an integer'))
+    expect(validate([tags], { tags: holed('a') })).toEqual(failed('tags: expected a list, each a string'))
+    expect(validate([colors], { colors: holed('red') })).toEqual(
+      failed('colors: expected a list, each one of red, green'),
+    )
+    expect(validate([metas], { metas: holed(1) })).toStrictEqual(ok({ metas: holed(1) }))
+  })
+
+  it('a value that fits no parameter is refused by each of them, and never thrown', () => {
+    const parameters: [Parameter, string][] = [
+      [text, 'a string'],
+      [count, 'an integer'],
+      [loud, 'true or false'],
+      [color, 'one of red, green'],
+      [meta, 'plain data'],
+      [tags, 'a list, each a string'],
+      [ids, 'a list, each an integer'],
+      [colors, 'a list, each one of red, green'],
+      [metas, 'a list, each plain data'],
+    ]
+    const run = () => 1
+    const misfits = [run, Symbol('s'), { run }, [run], Object.assign([{ a: 1 }], { run })]
+
+    for (const [p, expected] of parameters) {
+      for (const value of misfits) {
+        expect(validate([p], { [p.name]: value })).toEqual(failed(`${p.name}: expected ${expected}`))
+      }
+    }
+  })
+
+  it('a parameter whose array is truthy takes a list, as it does in the CLI and MCP', () => {
+    const loose = { ...ids, array: 1 } as unknown as Parameter
+
+    expect(validate([loose], { ids: [1, 2] })).toStrictEqual(ok({ ids: [1, 2] }))
+    expect(validate([loose], { ids: 1 })).toEqual(failed('ids: expected a list, each an integer'))
   })
 
   it('json takes any value, null included', () => {
@@ -301,6 +336,50 @@ describe('validate', () => {
   it('a json value that cannot be copied, such as one holding a function, is a problem', () => {
     expect(validate([meta], { meta: () => 1 })).toEqual(failed('meta: expected plain data'))
     expect(validate([meta], { meta: { on: { click: () => 1 } } })).toEqual(failed('meta: expected plain data'))
+  })
+
+  it('an arg is read once: one that changes between reads is handed over as it was checked', () => {
+    let reads = 0
+    const args = {
+      get text() {
+        return reads++ === 0 ? 'a' : 42
+      },
+    }
+
+    expect(validate([text], args)).toStrictEqual(ok({ text: 'a' }))
+    expect(reads).toBe(1)
+  })
+
+  it('a json value is copied once', () => {
+    let reads = 0
+    const value = {
+      get w() {
+        reads++
+        return 390
+      },
+    }
+
+    expect(validate([meta], { meta: value })).toStrictEqual(ok({ meta: { w: 390 } }))
+    expect(reads).toBe(1)
+  })
+
+  it('a list that carries more than its members fits, and comes back as its members alone', () => {
+    const labels = Object.assign(['a'], { extra: () => 1 })
+
+    expect(validate([tags], { tags: labels })).toStrictEqual(ok({ tags: ['a'] }))
+  })
+
+  it('a list given where one value is expected is refused without being read', () => {
+    const unreadable = Object.assign(['a'], {
+      [Symbol.iterator]: (): never => {
+        throw new Error('read')
+      },
+    })
+
+    expect(validate([text], { text: unreadable })).toEqual(failed('text: expected a string'))
+    expect(validate([count], { count: unreadable })).toEqual(failed('count: expected an integer'))
+    expect(validate([loud], { loud: unreadable })).toEqual(failed('loud: expected true or false'))
+    expect(validate([{ ...loud, array: true }], { loud: unreadable })).toEqual(failed('loud: expected true or false'))
   })
 
   it('null is a value, not absence: it fills no default and fits no other type', () => {
