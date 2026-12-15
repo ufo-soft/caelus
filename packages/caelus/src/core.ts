@@ -51,16 +51,17 @@ export function render(data: unknown): string {
  *  that are no object at all are one. */
 export function validate(parameters: readonly Parameter[], args: Args): Outcome<Args> {
   if (typeof args !== 'object' || args === null || Array.isArray(args)) return failed('args: expected an object')
-  const copies = parameters.map((p) => [p, copyOf(p, valueOf(p, args))] as const)
-  const unmet = copies.map(([p, copy]) => problemOf(p, copy)).filter((problem) => problem !== undefined)
+  // one copy per parameter, in the parameters' order: copies[i] belongs to parameters[i]
+  const copies = parameters.map((p) => copyOf(p, valueOf(p, args)))
+  const unmet = parameters.map((p, i) => problemOf(p, copies[i])).filter((problem) => problem !== undefined)
   const problems = [...strangers(parameters, args), ...unmet]
-  return problems.length > 0 ? failed(problems.join('; ')) : ok(handlerArgs(copies))
+  return problems.length > 0 ? failed(problems.join('; ')) : ok(handlerArgs(parameters, copies))
 }
 
 /** Each copy under its parameter's name, leaving out the parameters that have none. Made of copies, so a
  *  handler that changes its args changes nothing a caller passed, a keymap holds or a description declares. */
-function handlerArgs(copies: readonly (readonly [Parameter, unknown])[]): Args {
-  const pairs = copies.map(([p, copy]) => [p.name, copy] as const)
+function handlerArgs(parameters: readonly Parameter[], copies: readonly unknown[]): Args {
+  const pairs = parameters.map((p, i) => [p.name, copies[i]] as const)
   return Object.fromEntries(pairs.filter(([, copy]) => copy !== undefined))
 }
 

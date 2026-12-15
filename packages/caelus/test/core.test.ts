@@ -303,6 +303,37 @@ describe('validate', () => {
     expect(validate([meta], { meta: { on: { click: () => 1 } } })).toEqual(failed('meta: expected plain data'))
   })
 
+  it('an arg is read once: one that changes between reads is handed over as it was checked', () => {
+    let reads = 0
+    const args = {
+      get text() {
+        return reads++ === 0 ? 'a' : 42
+      },
+    }
+
+    expect(validate([text], args)).toStrictEqual(ok({ text: 'a' }))
+    expect(reads).toBe(1)
+  })
+
+  it('a json value is copied once', () => {
+    let reads = 0
+    const value = {
+      get w() {
+        reads++
+        return 390
+      },
+    }
+
+    expect(validate([meta], { meta: value })).toStrictEqual(ok({ meta: { w: 390 } }))
+    expect(reads).toBe(1)
+  })
+
+  it('a list that carries more than its members fits, and comes back as its members alone', () => {
+    const labels = Object.assign(['a'], { extra: () => 1 })
+
+    expect(validate([tags], { tags: labels })).toStrictEqual(ok({ tags: ['a'] }))
+  })
+
   it('null is a value, not absence: it fills no default and fits no other type', () => {
     expect(validate([color], { color: null })).toEqual(failed('color: expected one of red, green'))
     expect(validate([note], { note: null })).toEqual(failed('note: expected a string'))
