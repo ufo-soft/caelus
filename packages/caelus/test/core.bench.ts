@@ -3,9 +3,8 @@ import { bench, describe } from 'vitest'
 import { validate } from '../src/core.js'
 import type { Parameter } from '../src/core.js'
 
-// What a call to validate costs, one case per shape of work. Run with `npm run bench`. To compare two
-// versions of the code on one machine: `npm run bench -- --outputJson <file>` on the first, then
-// `npm run bench -- --compare <file>` on the second. A difference smaller than the two runs' rme is noise.
+// What a call to validate costs, one case per shape of work. Run with `npm run bench`. CLAUDE.md says how to
+// compare two versions of the code.
 
 const text: Parameter = { name: 'text', type: 'string', description: 'What to add' }
 const count: Parameter = { name: 'count', type: 'integer', description: 'How many' }

@@ -83,7 +83,8 @@ npm run bench        # vitest bench: times validate, to compare two versions of 
 
 The bench is not run in CI and has no pass or fail threshold. Record one version with
 `npm run bench -- --outputJson <file>`, then compare another with `npm run bench -- --compare <file>`. Run
-it more than once: a difference counts only if it repeats and exceeds the `rme` of both runs.
+each version several times and compare the medians: separate runs can differ by 15% or more, whatever
+their `rme` says.
 
 Packages are TypeScript project references, so a package that imports another resolves it through the
 built `dist/`, the same way a consumer does. Run the tests after any change under `packages/`.
