@@ -81,11 +81,12 @@ const strangers = (parameters: readonly Parameter[], args: Args): string[] =>
     .filter((name) => !parameters.some((p) => p.name === name))
     .map((name) => `${name}: not a parameter`)
 
-/** What is wrong with one parameter's value, if anything: it is missing, or it does not fit. */
-function problemOf(p: Parameter, value: unknown): string | undefined {
-  if (value === undefined) return p.optional ? undefined : `${p.name}: required`
+/** What is wrong with one parameter's value, going by its copy, if anything: it is missing, it could not be
+ *  copied, or it does not fit. */
+function problemOf(p: Parameter, copy: unknown): string | undefined {
+  if (copy === undefined) return p.optional ? undefined : `${p.name}: required`
   const check = checkOf(p)
-  return check.fits(value) ? undefined : `${p.name}: expected ${check.expected}`
+  return copy !== UNCOPYABLE && check.fits(copy) ? undefined : `${p.name}: expected ${check.expected}`
 }
 
 /** A test for one value, and the words for what passes it. */
@@ -98,7 +99,8 @@ const CHECKS: Record<ParameterType, Check> = {
   string: { fits: (value) => typeof value === 'string', expected: 'a string' },
   integer: { fits: Number.isSafeInteger, expected: 'an integer' },
   boolean: { fits: (value) => typeof value === 'boolean', expected: 'true or false' },
-  json: { fits: (value) => value !== UNCOPYABLE, expected: 'plain data' },
+  // nothing left to test: a json value is plain data if it could be copied, and problemOf refuses one that couldn't
+  json: { fits: () => true, expected: 'plain data' },
 }
 
 const oneOf = (choices: readonly string[]): Check => ({
@@ -115,17 +117,23 @@ const listOf = (member: Check): Check => ({
 /** What a parameter accepts. An enum applies only to a string, and a list to anything but a boolean. */
 function checkOf(p: Parameter): Check {
   const one = p.type === 'string' && p.enum ? oneOf(p.enum) : CHECKS[p.type]
-  return p.array && p.type !== 'boolean' ? listOf(one) : one
+  return takesList(p) ? listOf(one) : one
 }
 
-/** What plainCopy returns for a value that can't be copied, such as a function. Only a json value can be one. */
+/** Whether a parameter takes a list. `array` is ignored on a boolean. */
+const takesList = (p: Parameter): boolean => p.array === true && p.type !== 'boolean'
+
+/** What plainCopy returns in place of a copy, for a value that can't be copied, such as a function.
+ *  problemOf refuses it. */
 const UNCOPYABLE = Symbol('uncopyable')
 
 /** A value copied the way its parameter's type needs, before it is checked. For json the copy is the
- *  check. A list of any other type is copied one level deep: its members can't be changed once they pass. */
+ *  check. A list of any other type is copied one level deep: its members can't be changed once they pass.
+ *  A parameter that takes one value is handed what it was given, unread, so a list given to it is refused
+ *  by the check and never walked. */
 function copyOf(p: Parameter, value: unknown): unknown {
   if (p.type === 'json') return plainCopy(value)
-  return Array.isArray(value) ? [...value] : value
+  return takesList(p) && Array.isArray(value) ? [...value] : value
 }
 
 /** A deep copy of plain data, or UNCOPYABLE for what can't be copied, such as a function. */

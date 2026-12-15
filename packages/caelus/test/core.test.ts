@@ -334,6 +334,19 @@ describe('validate', () => {
     expect(validate([tags], { tags: labels })).toStrictEqual(ok({ tags: ['a'] }))
   })
 
+  it('a list given where one value is expected is refused without being read', () => {
+    const unreadable = Object.assign(['a'], {
+      [Symbol.iterator]: (): never => {
+        throw new Error('read')
+      },
+    })
+
+    expect(validate([text], { text: unreadable })).toEqual(failed('text: expected a string'))
+    expect(validate([count], { count: unreadable })).toEqual(failed('count: expected an integer'))
+    expect(validate([loud], { loud: unreadable })).toEqual(failed('loud: expected true or false'))
+    expect(validate([{ ...loud, array: true }], { loud: unreadable })).toEqual(failed('loud: expected true or false'))
+  })
+
   it('null is a value, not absence: it fills no default and fits no other type', () => {
     expect(validate([color], { color: null })).toEqual(failed('color: expected one of red, green'))
     expect(validate([note], { note: null })).toEqual(failed('note: expected a string'))
