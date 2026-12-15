@@ -51,7 +51,7 @@ export function render(data: unknown): string {
  *  that are no object at all are one. */
 export function validate(parameters: readonly Parameter[], args: Args): Outcome<Args> {
   if (typeof args !== 'object' || args === null || Array.isArray(args)) return failed('args: expected an object')
-  // one copy per parameter, in the parameters' order: copies[i] belongs to parameters[i]
+  // copied before they are checked, so what was checked is what the handler gets
   const copies = parameters.map((p) => copyOf(p, valueOf(p, args)))
   const unmet = parameters.map((p, i) => problemOf(p, copies[i])).filter((problem) => problem !== undefined)
   const problems = [...strangers(parameters, args), ...unmet]
@@ -108,9 +108,8 @@ const oneOf = (choices: readonly string[]): Check => ({
   expected: `one of ${choices.join(', ')}`,
 })
 
-// spread before testing: every() skips a hole in a list, and a hole is no member
 const listOf = (member: Check): Check => ({
-  fits: (value) => Array.isArray(value) && [...value].every((one) => member.fits(one)),
+  fits: (value) => Array.isArray(value) && value.every((one) => member.fits(one)),
   expected: `a list, each ${member.expected}`,
 })
 
@@ -121,16 +120,15 @@ function checkOf(p: Parameter): Check {
 }
 
 /** Whether a parameter takes a list. `array` is ignored on a boolean. */
-const takesList = (p: Parameter): boolean => p.array === true && p.type !== 'boolean'
+const takesList = (p: Parameter): boolean => Boolean(p.array) && p.type !== 'boolean'
 
 /** What plainCopy returns in place of a copy, for a value that can't be copied, such as a function.
  *  problemOf refuses it. */
 const UNCOPYABLE = Symbol('uncopyable')
 
-/** A value copied the way its parameter's type needs, before it is checked. For json the copy is the
- *  check. A list of any other type is copied one level deep: its members can't be changed once they pass.
- *  A parameter that takes one value is handed what it was given, unread, so a list given to it is refused
- *  by the check and never walked. */
+/** A value copied the way its parameter's type needs, before it is checked. A json value is cloned, and the
+ *  clone is its check. A list of any other type is spread: its members can't be changed once they pass, and
+ *  a hole becomes undefined, which fits no type. Any other value is handed over unread. */
 function copyOf(p: Parameter, value: unknown): unknown {
   if (p.type === 'json') return plainCopy(value)
   return takesList(p) && Array.isArray(value) ? [...value] : value

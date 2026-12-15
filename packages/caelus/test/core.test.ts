@@ -38,6 +38,8 @@ const color: Parameter = { name: 'color', type: 'string', description: 'Which', 
 const tags: Parameter = { name: 'tags', type: 'string', description: 'Labels', array: true, optional: true }
 const ids: Parameter = { name: 'ids', type: 'integer', description: 'Which ones', array: true, optional: true }
 const meta: Parameter = { name: 'meta', type: 'json', description: 'Anything else', optional: true }
+const colors: Parameter = { name: 'colors', type: 'string', description: 'Some', enum: ['red', 'green'], array: true }
+const metas: Parameter = { name: 'metas', type: 'json', description: 'Anything, repeated', array: true }
 
 const trivial = (name: string): Registration => ({
   name,
@@ -285,11 +287,44 @@ describe('validate', () => {
     expect(validate([ids], { ids: [1, 'x'] })).toEqual(failed('ids: expected a list, each an integer'))
   })
 
-  it('a list with a hole in it does not fit', () => {
-    const holed: number[] = [1]
-    holed[2] = 2
+  it('a list with a hole in it does not fit, unless its members are json', () => {
+    const holed = <T>(member: T): T[] => Object.assign([], { 0: member, 2: member })
 
-    expect(validate([ids], { ids: holed })).toEqual(failed('ids: expected a list, each an integer'))
+    expect(validate([ids], { ids: holed(1) })).toEqual(failed('ids: expected a list, each an integer'))
+    expect(validate([tags], { tags: holed('a') })).toEqual(failed('tags: expected a list, each a string'))
+    expect(validate([colors], { colors: holed('red') })).toEqual(
+      failed('colors: expected a list, each one of red, green'),
+    )
+    expect(validate([metas], { metas: holed(1) })).toStrictEqual(ok({ metas: holed(1) }))
+  })
+
+  it('a value that fits no parameter is refused by each of them, and never thrown', () => {
+    const parameters: [Parameter, string][] = [
+      [text, 'a string'],
+      [count, 'an integer'],
+      [loud, 'true or false'],
+      [color, 'one of red, green'],
+      [meta, 'plain data'],
+      [tags, 'a list, each a string'],
+      [ids, 'a list, each an integer'],
+      [colors, 'a list, each one of red, green'],
+      [metas, 'a list, each plain data'],
+    ]
+    const run = () => 1
+    const misfits = [run, Symbol('s'), { run }, [run], Object.assign([{ a: 1 }], { run })]
+
+    for (const [p, expected] of parameters) {
+      for (const value of misfits) {
+        expect(validate([p], { [p.name]: value })).toEqual(failed(`${p.name}: expected ${expected}`))
+      }
+    }
+  })
+
+  it('a parameter whose array is truthy takes a list, as it does in the CLI and MCP', () => {
+    const loose = { ...ids, array: 1 } as unknown as Parameter
+
+    expect(validate([loose], { ids: [1, 2] })).toStrictEqual(ok({ ids: [1, 2] }))
+    expect(validate([loose], { ids: 1 })).toEqual(failed('ids: expected a list, each an integer'))
   })
 
   it('json takes any value, null included', () => {
