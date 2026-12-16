@@ -34,7 +34,8 @@ await mcp(registry, { name: 'todo', version: '1.0.0' }).connect(transport)
 
 - A parameter is a required field unless it is `optional` or has a `default`. A `boolean` is false
   by default, or true with `default: true`.
-- An `enum` and an `array` appear in the schema as such, and a `json` parameter takes any value.
+- An `enum` and an `array` appear in the schema as such. A `json` parameter takes any value, and its
+  `schema`, a JSON Schema, tells the host what to send. Nothing checks an arg against it.
 - The rules are those of `@ufo-soft/caelus-cli`, with two differences: MCP accepts an empty list,
   and a parameter whose name starts with `no-`.
 - An `ok` outcome is one text block: its data as a string or JSON, or `ok` when there is none.

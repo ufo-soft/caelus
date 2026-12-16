@@ -21,6 +21,9 @@ export interface Parameter {
   /** What the handler receives when the arg is left out. Implies `optional`. A registry refuses one that
    *  does not fit the parameter. */
   readonly default?: unknown
+  /** A JSON Schema that tells a surface what a json value looks like, or each member of a list. No arg is
+   *  checked against it: a reader does that. A registry refuses it on any other type. */
+  readonly schema?: Readonly<Record<string, unknown>>
 }
 
 export type Args = Readonly<Record<string, unknown>>
@@ -68,11 +71,13 @@ function problemOf(p: Parameter, copy: unknown): string | undefined {
   return copy !== NOT_JSON && check.fits(copy) ? undefined : `${p.name}: expected ${check.expected}`
 }
 
-/** What is wrong with a parameter as it is declared, if anything: a field that does not apply to its type, or a
- *  default that its own check refuses. */
+/** What is wrong with a parameter as it is declared, if anything: a field that does not apply to its type, a
+ *  schema that is not JSON, or a default that its own check refuses. */
 export function misfitOf(p: Parameter): string | undefined {
   if (p.enum && p.type !== 'string') return `${p.name}: enum applies only to a string`
   if (p.array && p.type === 'boolean') return `${p.name}: array does not apply to a boolean`
+  if (p.schema && p.type !== 'json') return `${p.name}: schema applies only to json`
+  if (p.schema && plainCopy(p.schema) === NOT_JSON) return `schema of ${p.name}: expected plain data`
   if (p.default === undefined) return undefined
   const problem = problemOf(p, copyOf(p, p.default))
   return problem && `default of ${problem}`

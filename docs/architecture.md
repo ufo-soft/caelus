@@ -39,6 +39,7 @@ classDiagram
         +boolean array?
         +boolean optional?
         +unknown default?
+        +object schema?
     }
 
     class ParameterType {

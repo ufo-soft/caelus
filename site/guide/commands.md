@@ -7,7 +7,7 @@ returns an outcome. The registry holds the registrations and dispatches to them 
 
 ## Parameters
 
-Each parameter has a `name`, a `type`, and a `description`. Four more fields are optional:
+Each parameter has a `name`, a `type`, and a `description`. Five more fields are optional:
 
 <<< @/snippets/parameters.ts
 
@@ -18,13 +18,14 @@ Each parameter has a `name`, a `type`, and a `description`. Four more fields are
 | `default` | The value the handler receives when the arg is left out. A parameter with a default is optional. |
 | `enum` | The values a `string` arg may take. |
 | `array` | The arg is a list of `type`. |
+| `schema` | What a `json` arg looks like, as a JSON Schema for an [MCP host](./mcp.md#json-schemas). Nothing checks the arg against it. |
 
 A parameter is required unless it is optional or has a default. A `boolean` always has a default:
 `false`, unless `default` says `true`.
 
-`enum` applies to a `string`, and `array` to every type but `boolean`. `register` throws when either
-is on a type it does not apply to, or when a `default` does not fit its parameter. It registers
-nothing from that call.
+`enum` applies to a `string`, `schema` to a `json`, and `array` to every type but `boolean`.
+`register` throws when one is on a type it does not apply to, when a `default` does not fit its
+parameter, or when a `schema` is not plain data. It registers nothing from that call.
 
 ## Checking
 

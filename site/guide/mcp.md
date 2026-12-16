@@ -61,7 +61,7 @@ of the tool's input schema:
 | `string` | `string` |
 | `integer` | `integer` |
 | `boolean` | `boolean`, with a default of `false` |
-| `json` | A field with a description and no type: any JSON value |
+| `json` | A field with a description and no type, unless the parameter has a [`schema`](#json-schemas) |
 
 The other fields of a parameter change the schema field:
 
@@ -79,6 +79,54 @@ The SDK validates the arguments against the schema before the handler runs. An a
 does not name is an error result that names it, and the schema says so with
 `"additionalProperties": false`. The rules match the [CLI](./cli.md)'s, apart from the two differences
 under [known limits](../architecture/limits.md#cli-and-mcp).
+
+## JSON schemas
+
+A `json` parameter tells the host nothing about its structure. Its `schema` does. It is a JSON Schema
+written as plain data, by hand or by a library such as zod:
+
+<<< @/snippets/json-schema.ts#register
+
+The tool's input schema carries it as the parameter's field:
+
+```json
+"reminder": {
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "every": { "type": "string", "enum": ["day", "week"] },
+    "hour": { "type": "integer", "minimum": 0, "maximum": 23 }
+  },
+  "required": ["every", "hour"],
+  "additionalProperties": false,
+  "description": "When to remind"
+}
+```
+
+`schema` only tells the host what to send. Caelus does not check an arg against it, on any surface, so
+an arg that does not match still reaches the handler. A [reader](./commands.md#readers) is the check.
+The one above uses the zod schema that `schema` was made from:
+
+<<< @/snippets/json-schema.ts#invoke
+
+```txt
+{ kind: 'ok', data: { every: 'day', hour: 9 } }
+{
+  kind: 'failed',
+  reason: 'reminder: every: Invalid option: expected one of "day"|"week"'
+}
+```
+
+On a parameter with `array`, `schema` describes each member of the list. The parameter's `description`
+replaces the schema's own. A `default` inside the schema is shown to the host and never filled in, so
+use the parameter's `default`.
+
+`mcp` and `stdio` throw on two kinds of schema, with an error that names the parameter:
+
+- One with a `$ref` that starts with `#`. The schema is nested in the tool's own, so the host would look
+  for the target in the wrong place. zod writes such a `$ref` for a recursive type.
+- One with an `id` at its top level. Two fields of a tool with the same `id` break the server's whole
+  tool list.
 
 ## Results
 

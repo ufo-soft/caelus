@@ -169,6 +169,77 @@ describe('mcp', () => {
     expect(schema.required ?? []).toEqual([])
   })
 
+  describe('a json parameter with a schema', () => {
+    const size = {
+      type: 'object',
+      properties: { id: { type: 'string' }, width: { type: 'integer' } },
+      required: ['width'],
+    }
+    const either = { oneOf: [{ type: 'string' }, size] }
+
+    /** What a host is told about one command's parameters. */
+    async function advertised(...parameters: Parameter[]) {
+      const registry = new Registry()
+      registry.register({ name: 'draw', command: { description: 'Draw', parameters }, handler: () => ok() })
+      const { tools } = await (await connected(registry)).listTools()
+      return tools[0].inputSchema
+    }
+
+    it('is advertised as that schema, under the description of the parameter', async () => {
+      const { properties, required } = await advertised(
+        { ...meta, optional: false, schema: size },
+        { ...meta, name: 'shape', schema: { ...either, description: 'replaced' } },
+      )
+
+      expect(properties!.meta).toEqual({ ...size, description: 'Anything else' })
+      expect(properties!.shape).toEqual({ ...either, description: 'Anything else' })
+      expect(required).toEqual(['meta'])
+    })
+
+    it('is advertised with its default, and a list advertises the schema for each member', async () => {
+      const { properties } = await advertised(
+        { ...meta, schema: size, default: { width: 1 } },
+        { ...meta, name: 'sizes', schema: size, array: true },
+      )
+
+      expect(properties!.meta).toEqual({ ...size, default: { width: 1 }, description: 'Anything else' })
+      expect(properties!.sizes).toEqual({ type: 'array', items: size, description: 'Anything else' })
+    })
+
+    it('takes a schema that zod wrote', async () => {
+      const action = z.toJSONSchema(z.object({ type: z.enum(['click', 'type']), selector: z.string() }))
+
+      expect((await advertised({ ...meta, schema: action })).properties!.meta).toMatchObject({
+        type: 'object',
+        properties: { type: { enum: ['click', 'type'] }, selector: { type: 'string' } },
+        required: ['type', 'selector'],
+      })
+    })
+
+    it('fails the server when it is built if the schema points into itself, since the host would look elsewhere', () => {
+      const node = { type: 'object', properties: { next: { $ref: '#/$defs/node' } } }
+      const reason = 'parameter "meta": MCP can\'t advertise a schema with a $ref inside it: '
+
+      expect(() => shapeOf([{ ...meta, schema: { type: 'array', items: { $ref: '#' } } }])).toThrow(reason + '#')
+      expect(() => shapeOf([{ ...meta, schema: { $defs: { node }, anyOf: [node] } }])).toThrow(reason + '#/$defs/node')
+    })
+
+    it('fails the server when it is built if the schema has an id, since two alike would break the tool list', () => {
+      expect(() => shapeOf([{ ...meta, schema: { ...size, id: 'Size' } }])).toThrow(
+        'parameter "meta": MCP can\'t advertise a schema with an id: Size',
+      )
+    })
+
+    it('may point to another document, and may describe a property named id or $ref', async () => {
+      const elsewhere = { type: 'object', properties: { size: { $ref: 'https://example.com/size.json' } } }
+      const named = { type: 'object', properties: { id: { type: 'string' }, $ref: { type: 'string' } } }
+      const { properties } = await advertised({ ...meta, schema: elsewhere }, { ...meta, name: 'named', schema: named })
+
+      expect(properties!.meta).toEqual({ ...elsewhere, description: 'Anything else' })
+      expect(properties!.named).toEqual({ ...named, description: 'Anything else' })
+    })
+  })
+
   it('a call with nothing given delivers only the defaults', async () => {
     const received: Args[] = []
     const client = await connected(registryOf(received))
