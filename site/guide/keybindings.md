@@ -27,6 +27,10 @@ A binding's args are [checked](./commands.md#checking) against the command's par
 table is built. A binding whose args don't fit is dropped. That includes a command name alone, when
 the command has a required parameter.
 
+In TOML, a date or time without quotes is not JSON, and neither are `inf`, `-inf`, and `nan`. A
+binding that holds one in a [`json` arg](./commands.md#json-args) is dropped. Write a date or time in
+quotes.
+
 The table holds the args as the keymap wrote them. A parameter's default is filled in when the chord
 is pressed.
 

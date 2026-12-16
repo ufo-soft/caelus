@@ -1,3 +1,4 @@
+import { runInNewContext } from 'node:vm'
 import { describe, expect, it } from 'vitest'
 
 import { Registry, bind, failed, forward, ok, render, validate } from '../src/core.js'
@@ -283,10 +284,11 @@ describe('register refuses a command whose parameters are declared wrong', () =>
     expect(registering({ ...ids, default: [1, '2'] })).toThrow(reason)
   })
 
-  it('a json default that cannot be copied, such as a function', () => {
-    expect(registering({ ...meta, default: () => 1 })).toThrow(
-      'parameters of make: default of meta: expected plain data',
-    )
+  it('a json default that is not JSON, such as a function or a BigInt', () => {
+    const reason = 'parameters of make: default of meta: expected plain data'
+
+    expect(registering({ ...meta, default: () => 1 })).toThrow(reason)
+    expect(registering({ ...meta, default: { n: 1n } })).toThrow(reason)
   })
 
   it('an enum on anything but a string', () => {
@@ -549,7 +551,7 @@ describe('validate', () => {
     expect(validate([ids], { ids: [1, 'x'] })).toEqual(failed('ids: expected a list, each an integer'))
   })
 
-  it('a list with a hole in it does not fit, unless its members are json', () => {
+  it('a list with a hole in it does not fit, whatever its members are', () => {
     const holed = <T>(member: T): T[] => Object.assign([], { 0: member, 2: member })
 
     expect(validate([ids], { ids: holed(1) })).toEqual(failed('ids: expected a list, each an integer'))
@@ -557,7 +559,7 @@ describe('validate', () => {
     expect(validate([colors], { colors: holed('red') })).toEqual(
       failed('colors: expected a list, each one of red, green'),
     )
-    expect(validate([metas], { metas: holed(1) })).toStrictEqual(ok({ metas: holed(1) }))
+    expect(validate([metas], { metas: holed(1) })).toEqual(failed('metas: expected a list, each plain data'))
   })
 
   it('a value that fits no parameter is refused by each of them, and never thrown', () => {
@@ -573,7 +575,7 @@ describe('validate', () => {
       [metas, 'a list, each plain data'],
     ]
     const run = () => 1
-    const misfits = [run, Symbol('s'), { run }, [run], Object.assign([{ a: 1 }], { run })]
+    const misfits = [run, Symbol('s'), { run }, [run]]
 
     for (const [p, expected] of parameters) {
       for (const value of misfits) {
@@ -590,14 +592,90 @@ describe('validate', () => {
   })
 
   it('json takes any value, null included', () => {
-    for (const value of [{ w: 390 }, [1, null], 'text', 0, false, null]) {
+    const nested = { ratio: -1.5, large: 1e300, gone: null, off: false, blank: '', rows: [], more: {} }
+
+    for (const value of [{ w: 390 }, [1, null], 'text', 0, false, null, nested, [nested]]) {
       expect(validate([meta], { meta: value })).toStrictEqual(ok({ meta: value }))
     }
   })
 
-  it('a json value that cannot be copied, such as one holding a function, is a problem', () => {
-    expect(validate([meta], { meta: () => 1 })).toEqual(failed('meta: expected plain data'))
-    expect(validate([meta], { meta: { on: { click: () => 1 } } })).toEqual(failed('meta: expected plain data'))
+  it('a json value that JSON has no form for is a problem, at any depth', () => {
+    class Tagged {
+      a = 1
+      get [Symbol.toStringTag]() {
+        return 'Tagged'
+      }
+    }
+    const circular: Record<string, unknown> = {}
+    circular.self = circular
+    const unreadable = {
+      get a(): never {
+        throw new Error('read')
+      },
+    }
+    const primitives = [() => 1, Symbol('s'), 1n, NaN, Infinity, -Infinity]
+    const builtIns = [new Date(0), new Map([['a', 1]]), new Set([1]), /a/, new Error('e'), new Uint8Array(1)]
+    const files = [new Blob(['a']), new File(['a'], 'a.txt')]
+    const objects = [new Number(1), new Tagged(), { a: 1, [Symbol.toStringTag]: 'Tagged' }, circular, unreadable]
+
+    for (const value of [...primitives, ...builtIns, ...files, ...objects]) {
+      for (const holder of [value, { at: value }, [value], { rows: [{ at: value }] }]) {
+        expect(validate([meta], { meta: holder })).toEqual(failed('meta: expected plain data'))
+      }
+    }
+  })
+
+  it('undefined in a json object is left out, as an undefined arg is, and in a json list it is a problem', () => {
+    const size = { width: undefined, height: 10, at: { x: undefined } }
+
+    expect(validate([meta], { meta: size })).toStrictEqual(ok({ meta: { height: 10, at: {} } }))
+    expect(validate([meta], { meta: [1, undefined] })).toEqual(failed('meta: expected plain data'))
+    expect(validate([meta], { meta: { rows: [undefined] } })).toEqual(failed('meta: expected plain data'))
+  })
+
+  it('a json value behind a Proxy, such as the reactive state of a page, is copied as plain data', () => {
+    const state = new Proxy({ rows: new Proxy([1, 2], {}) }, {})
+
+    expect(validate([meta], { meta: state })).toStrictEqual(ok({ meta: { rows: [1, 2] } }))
+  })
+
+  it('a class instance is copied as a plain object of its own fields, without its getters, methods or toJSON', () => {
+    class Money {
+      units = 5
+      unset = undefined
+      get total() {
+        return 5
+      }
+      toJSON() {
+        return '5.00'
+      }
+    }
+
+    expect(validate([meta], { meta: new Money() })).toStrictEqual(ok({ meta: { units: 5 } }))
+  })
+
+  it('a key of a json object that is a symbol or not enumerable is left out', () => {
+    const marked = Object.defineProperty({ a: 1, [Symbol('s')]: 2 }, 'hidden', { value: 3 })
+    const checked = validate([meta], { meta: marked })
+
+    expect(checked.kind === 'ok' && Reflect.ownKeys(checked.data.meta as object)).toEqual(['a'])
+  })
+
+  it('a json object from another window, or with no prototype, is plain data, and a Date from one is not', () => {
+    const elsewhere = runInNewContext('({ plain: { a: [1] }, date: new Date(0) })')
+    const bare = Object.assign(Object.create(null), { a: [1] })
+
+    expect(validate([meta], { meta: elsewhere.plain })).toStrictEqual(ok({ meta: { a: [1] } }))
+    expect(validate([meta], { meta: bare })).toStrictEqual(ok({ meta: { a: [1] } }))
+    expect(validate([meta], { meta: elsewhere.date })).toEqual(failed('meta: expected plain data'))
+  })
+
+  it('a __proto__ key in a json object is kept as data, and sets no prototype', () => {
+    const checked = validate([meta], { meta: JSON.parse('{"__proto__":{"admin":true}}') })
+    const copy = (checked.kind === 'ok' && checked.data.meta) as object
+
+    expect(JSON.stringify(copy)).toBe('{"__proto__":{"admin":true}}')
+    expect(Object.getPrototypeOf(copy)).toBe(Object.prototype)
   })
 
   it('an arg is read once: one that changes between reads is handed over as it was checked', () => {
@@ -629,6 +707,8 @@ describe('validate', () => {
     const labels = Object.assign(['a'], { extra: () => 1 })
 
     expect(validate([tags], { tags: labels })).toStrictEqual(ok({ tags: ['a'] }))
+    expect(validate([metas], { metas: labels })).toStrictEqual(ok({ metas: ['a'] }))
+    expect(validate([meta], { meta: labels })).toStrictEqual(ok({ meta: ['a'] }))
   })
 
   it('a list given where one value is expected is refused without being read', () => {

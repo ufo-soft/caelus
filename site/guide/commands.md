@@ -47,9 +47,7 @@ An arg that is left out takes its parameter's default. With `{ text: 'a' }`, the
 `null` is a value, not a left-out arg. It takes no default, and only a `json` parameter accepts it.
 
 The handler receives a copy of the args. A handler that changes one changes nothing the caller
-passed, a keymap holds, or a description declares. A `json` arg is therefore plain data. One that
-cannot be copied, such as one holding a function, fails with `details: expected plain data`, and a
-class instance arrives as a plain object without its methods.
+passed, a keymap holds, or a description declares.
 
 The args are typed as `Readonly<Record<string, unknown>>`. The types do not
 record the check, so a handler casts what it reads.
@@ -63,6 +61,68 @@ check before they invoke, with their own messages.
 
 `validate(parameters, args)` is the same check as a function. It returns the checked args as an
 outcome and invokes nothing.
+
+### JSON args
+
+A `json` arg is made of plain objects, lists, strings, finite numbers, booleans, and `null`. Code in
+the app's own process, such as a button, can pass other values, alone or nested inside one of these.
+
+These fail. For a `json` parameter named `details`, the reason is `details: expected plain data`:
+
+- A function, a symbol, a `BigInt`, `NaN`, or an infinity.
+- A built-in object: a `Date`, `Map`, `Set`, `RegExp`, `Error`, `File`, `Blob`, or typed array, among
+  others. An object or class instance that sets `Symbol.toStringTag` counts as one.
+- `undefined` in a list, or a list with a hole.
+- An object that contains itself, or a value nested [too deeply](../architecture/limits.md#commands).
+- An object with a getter that throws.
+
+These are accepted with something left out, and nothing reports it:
+
+| `details` holds | The handler receives |
+|---|---|
+| An object key that holds `undefined` | The object without the key |
+| An object key that is a symbol or not enumerable | The object without the key |
+| A property set on a list, such as `rows.total` | The list without the property |
+| A class instance | A plain object of its own public fields |
+
+The CLI parses JSON text and an MCP host sends JSON, so little of this can come from them. A number
+too large for JavaScript can: `1e999` is read as `Infinity`, and fails.
+
+A dropped key can hide a mistake. With `{ width: options.width }`, a `width` that was never set
+reaches the handler as an object with no `width`. The check does not know which keys a `json` arg
+needs, so a handler or a [reader](#readers) that needs `width` checks for it.
+
+A class instance leaves behind what is not stored in its own public fields: methods, getters, and
+private fields. This command returns the arg its handler received:
+
+<<< @/snippets/json-args.ts#register
+
+`count` is a getter, so the first call loses it. The second passes a plain object that holds its
+value:
+
+<<< @/snippets/json-args.ts#invoke
+
+```txt
+{ kind: 'ok', data: { todos: [ 'write the docs', 'buy milk' ] } }
+{
+  kind: 'ok',
+  data: { todos: [ 'write the docs', 'buy milk' ], count: 2 }
+}
+```
+
+A method written as a field, such as `save = () => {}`, is a function the instance holds, so the arg
+fails.
+
+A class's `toJSON` method is not called, where `JSON.stringify` would call it. To send what it
+returns, call it and pass the result.
+
+To pass a date, pass a string and give the parameter a reader that returns a `Date`. The same
+command then takes a date from the CLI and from an MCP host. To pass a file from a page, read it first
+and pass its text.
+
+A `default` is held to the same rules, except that `register` throws where an arg would fail. Write it
+as plain data. The CLI's help and an MCP host show what its `toJSON` returns, and the handler does not
+receive that.
 
 ## Outcomes
 
