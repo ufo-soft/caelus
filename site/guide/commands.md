@@ -64,9 +64,9 @@ outcome and invokes nothing.
 
 ### JSON args
 
-A `json` arg is made of objects, lists, strings, finite numbers, booleans, and `null`, at any depth.
-Code in the app's own process, such as a button, can pass other values inside one. For a `json`
-parameter named `details`:
+A `json` arg is made of objects, lists, strings, finite numbers, booleans, and `null`. Code in the
+app's own process, such as a button, can pass other values, alone or nested inside one of these. For
+a `json` parameter named `details`:
 
 | `details` holds | What happens |
 |---|---|
@@ -74,13 +74,39 @@ parameter named `details`:
 | `NaN` or `Infinity` | Fails with the same reason |
 | `undefined` in a list, or a list with a hole | Fails with the same reason |
 | An object that contains itself | Fails with the same reason |
+| An object or class instance that sets `Symbol.toStringTag` | Fails with the same reason |
 | `undefined` in an object | The key is dropped, and nothing reports it |
+| An object key that is a symbol or not enumerable | The key is dropped, and nothing reports it |
 | A list with a property of its own, such as `rows.total` | The property is dropped, and nothing reports it |
-| A class instance | Arrives as a plain object of its own fields, without its methods |
+| A class instance | Arrives as a plain object of its own fields, and nothing reports what is left behind |
 
 A dropped key can hide a mistake. With `{ width: options.width }`, a `width` that was never set
 reaches the handler as an object with no `width`. The check does not know which keys a `json` arg
 needs, so a handler or a [reader](#readers) that needs `width` checks for it.
+
+A class instance leaves behind what is not stored in its own public fields: methods, getters, and
+private fields. This command returns the arg its handler received:
+
+<<< @/snippets/json-args.ts#register
+
+`count` is a getter, so the first call loses it. The second passes a plain object that holds its
+value:
+
+<<< @/snippets/json-args.ts#invoke
+
+```txt
+{ kind: 'ok', data: { todos: [ 'write the docs', 'buy milk' ] } }
+{
+  kind: 'ok',
+  data: { todos: [ 'write the docs', 'buy milk' ], count: 2 }
+}
+```
+
+A method written as a field, such as `save = () => {}`, is a function the instance holds, so the arg
+fails.
+
+A class's `toJSON` method is not called, where `JSON.stringify` would call it. To send what it
+returns, call it and pass the result.
 
 To pass a date, pass a string and give the parameter a reader that returns a `Date`. The same
 command then takes a date from the CLI and from an MCP host.

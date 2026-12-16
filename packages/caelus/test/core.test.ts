@@ -1,3 +1,4 @@
+import { runInNewContext } from 'node:vm'
 import { describe, expect, it } from 'vitest'
 
 import { Registry, bind, failed, forward, ok, render, validate } from '../src/core.js'
@@ -627,15 +628,43 @@ describe('validate', () => {
     expect(validate([meta], { meta: state })).toStrictEqual(ok({ meta: { rows: [1, 2] } }))
   })
 
-  it('a json object is copied by its own fields: a class instance loses its methods, and no key sets a prototype', () => {
-    class Point {
-      x = 1
-      move() {}
+  it('a class instance is copied as a plain object of its own fields, without its getters, methods or toJSON', () => {
+    class Money {
+      units = 5
+      unset = undefined
+      get total() {
+        return 5
+      }
+      toJSON() {
+        return '5.00'
+      }
     }
-    const hostile = validate([meta], { meta: JSON.parse('{"__proto__":{"admin":true}}') })
 
-    expect(validate([meta], { meta: new Point() })).toStrictEqual(ok({ meta: { x: 1 } }))
-    expect(hostile.kind === 'ok' && (hostile.data.meta as { admin?: boolean }).admin).toBeUndefined()
+    expect(validate([meta], { meta: new Money() })).toStrictEqual(ok({ meta: { units: 5 } }))
+  })
+
+  it('a key of a json object that is a symbol or not enumerable is left out', () => {
+    const marked = Object.defineProperty({ a: 1, [Symbol('s')]: 2 }, 'hidden', { value: 3 })
+    const checked = validate([meta], { meta: marked })
+
+    expect(checked.kind === 'ok' && Reflect.ownKeys(checked.data.meta as object)).toEqual(['a'])
+  })
+
+  it('a json object from another window, or with no prototype, is plain data, and a Date from one is not', () => {
+    const elsewhere = runInNewContext('({ plain: { a: [1] }, date: new Date(0) })')
+    const bare = Object.assign(Object.create(null), { a: [1] })
+
+    expect(validate([meta], { meta: elsewhere.plain })).toStrictEqual(ok({ meta: { a: [1] } }))
+    expect(validate([meta], { meta: bare })).toStrictEqual(ok({ meta: { a: [1] } }))
+    expect(validate([meta], { meta: elsewhere.date })).toEqual(failed('meta: expected plain data'))
+  })
+
+  it('a __proto__ key in a json object is kept as data, and sets no prototype', () => {
+    const checked = validate([meta], { meta: JSON.parse('{"__proto__":{"admin":true}}') })
+    const copy = (checked.kind === 'ok' && checked.data.meta) as object
+
+    expect(JSON.stringify(copy)).toBe('{"__proto__":{"admin":true}}')
+    expect(Object.getPrototypeOf(copy)).toBe(Object.prototype)
   })
 
   it('an arg is read once: one that changes between reads is handed over as it was checked', () => {
