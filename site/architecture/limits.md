@@ -29,12 +29,13 @@ What Caelus does not do, as of this version.
 - `alt` chords are read by physical key position on a US layout.
 - The table resolves against the registry when it is built. Commands registered later need a
   `reload()`.
-- A binding that cannot run is dropped from the table without a report: an unregistered command, or
-  args that don't fit its parameters. `reload()` returns the table, and what is missing from it was
-  dropped.
+- A binding that cannot run is dropped from the table, and nothing says so: an unregistered command,
+  or args that don't fit its parameters. `reload()` returns the table, and what is missing from it
+  was dropped.
 - Readers do not run when the table is built. A binding whose args a reader refuses stays in the
   table, and fails when its chord is pressed.
-- The listener does not report the outcome of an invoke.
+- The listener [reports](../guide/keybindings.md#reporting-outcomes) only presses that have an
+  outcome. It does not report a chord that is bound to nothing, or a handler or reader that throws.
 
 ## CLI and MCP
 

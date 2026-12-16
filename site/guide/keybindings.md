@@ -30,7 +30,32 @@ the command has a required parameter.
 The table holds the args as the keymap wrote them. A parameter's default is filled in when the chord
 is pressed.
 
-The listener does not report the outcome of an invoke.
+## Reporting outcomes
+
+A key press has no caller to return its outcome to. To learn how a press turned out, pass `attach` a
+function as its second argument, after the element to listen on:
+
+<<< @/snippets/key-report.ts#report
+
+Pressing `cmd+l` logs:
+
+```txt
+openList: list: no such list
+```
+
+The listener calls the function after every press of a bound chord, with the outcome and the binding.
+The outcome is `ok` or `failed`, so the function picks out the ones it wants. The binding says which
+command the press invoked, and with which args.
+
+[Readers](./commands.md#readers) run at the press, not when the table is built. That is why the
+misspelled list above is still in the table.
+
+The function is not called for a chord that is bound to nothing. It is not called when a handler or a
+reader throws, either. The error is then an unhandled rejection, which the browser logs to the
+console. An error from the function itself is one too.
+
+Presses are reported in the order their commands finish. When presses overlap, a slow one can be
+reported after a later one. A command still running when the listener is removed is still reported.
 
 ## The user keymap
 

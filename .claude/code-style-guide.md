@@ -52,7 +52,7 @@ The pure core (parsing, merging, resolving, dispatch) imports nothing and touche
 export function canonical(input: string): string
 
 // The edge: takes its target so a test can hand it a fake
-export function attach(table: () => Table, registry: Registry, target: KeyTarget = window)
+export function attach(table: () => Table, registry: Registry, target: KeyTarget = window, report: Report = () => {})
 ```
 
 This is why the module stays usable server-side: a chord arriving over a socket goes through the same `canonical` and `resolve` as one from a keydown. If a function can't run in a plain node test, it is an edge function, and the pure part inside it should be extracted.

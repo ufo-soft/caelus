@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
 
-import { FAILED, Registry, ok } from '../src/core.js'
-import type { Args, Parameter } from '../src/core.js'
+import { FAILED, Registry, failed, ok } from '../src/core.js'
+import type { Args, Outcome, Parameter } from '../src/core.js'
 import { UNBIND, attach, canonical, chordOf, keybindings, parseKeymap, resolve } from '../src/keybindings.js'
-import type { Binding, Keymap } from '../src/keybindings.js'
+import type { Binding, Keymap, Report } from '../src/keybindings.js'
 
 /** A resolved binding, as a table holds it. */
 const bound = (command: string, args: Args = {}): Binding => ({ command, args })
@@ -16,21 +16,33 @@ const openParameters: Parameter[] = [
 
 /** Captures the keydown listener so a test can fire events at it. */
 function target() {
-  const listeners = new Set<(e: Event) => void>()
+  const listeners = new Set<(e: Event) => unknown>()
+  const running: unknown[] = []
   return {
     addEventListener: (_type: string, fn: EventListenerOrEventListenerObject | null) => {
-      listeners.add(fn as (e: Event) => void)
+      listeners.add(fn as (e: Event) => unknown)
     },
     removeEventListener: (_type: string, fn: EventListenerOrEventListenerObject | null) => {
-      listeners.delete(fn as (e: Event) => void)
+      listeners.delete(fn as (e: Event) => unknown)
     },
     press: (e: ReturnType<typeof ev>) => {
       const prevented = { value: false }
       const event = Object.assign(e, { preventDefault: () => (prevented.value = true) })
-      for (const listener of listeners) listener(event)
+      for (const listener of listeners) running.push(listener(event))
       return prevented.value
     },
+    /** Waits for every press so far, and rejects with what a handler threw. */
+    settled: () => Promise.all(running),
   }
+}
+
+/** Records what presses report. A report comes after the press returns, so a test awaits settled() first. */
+function reporter() {
+  const reports: [Outcome, Binding][] = []
+  const report: Report = (outcome, binding) => {
+    reports.push([outcome, binding])
+  }
+  return { reports, report }
 }
 
 /** A registry with the named commands; `fired` records which ones ran. */
@@ -417,6 +429,117 @@ describe('attach', () => {
 
     expect(fired).toEqual(['open', 'close'])
   })
+
+  it('reports an ok outcome, with the binding the table holds', async () => {
+    const registry = new Registry()
+    registry.register({
+      name: 'open',
+      command: { description: 'open', parameters: openParameters },
+      handler: ({ path }) => ok(path),
+    })
+    const binding = bound('open', { path: 'a.txt' })
+    const { reports, report } = reporter()
+    const t = target()
+    attach(() => new Map([['cmd+n', binding]]), registry, t, report)
+
+    t.press(ev('n', 'KeyN', { meta: true }))
+
+    await t.settled()
+    expect(reports).toEqual([[ok('a.txt'), binding]])
+    expect(reports[0][1]).toBe(binding)
+  })
+
+  it('reports a handler’s failed outcome', async () => {
+    const registry = new Registry()
+    registry.register({
+      name: 'open',
+      command: { description: 'open', parameters: [] },
+      handler: () => failed('no such file'),
+    })
+    const { reports, report } = reporter()
+    const t = target()
+    attach(() => new Map([['cmd+n', bound('open')]]), registry, t, report)
+
+    t.press(ev('n', 'KeyN', { meta: true }))
+
+    await t.settled()
+    expect(reports).toEqual([[failed('no such file'), bound('open')]])
+  })
+
+  it('reports a press that a reader refuses, though the handler never runs', async () => {
+    const fired: string[] = []
+    const registry = new Registry()
+    registry.register({
+      name: 'open',
+      command: { description: 'open', parameters: openParameters },
+      readers: { path: () => failed('no such file') },
+      handler: () => (fired.push('open'), ok()),
+    })
+    const binding = bound('open', { path: 'a.txt' })
+    const { reports, report } = reporter()
+    const t = target()
+    attach(() => new Map([['cmd+n', binding]]), registry, t, report)
+
+    t.press(ev('n', 'KeyN', { meta: true }))
+
+    await t.settled()
+    expect(reports).toEqual([[failed('path: no such file'), binding]])
+    expect(fired).toEqual([])
+  })
+
+  it('does not report an unbound chord', async () => {
+    const { reports, report } = reporter()
+    const t = target()
+    attach(() => new Map([['cmd+n', bound('open')]]), registryOf(['open']), t, report)
+
+    t.press(ev('x', 'KeyX', { meta: true }))
+    t.press(ev('n', 'KeyN', { meta: true }))
+
+    await t.settled()
+    expect(reports).toEqual([[ok(), bound('open')]])
+  })
+
+  it('does not report a press whose handler throws', async () => {
+    const registry = new Registry()
+    registry.register({
+      name: 'open',
+      command: { description: 'open', parameters: [] },
+      handler: () => {
+        throw new Error('disk on fire')
+      },
+    })
+    const { reports, report } = reporter()
+    const t = target()
+    attach(() => new Map([['cmd+n', bound('open')]]), registry, t, report)
+
+    t.press(ev('n', 'KeyN', { meta: true }))
+
+    await expect(t.settled()).rejects.toThrow('disk on fire')
+    expect(reports).toEqual([])
+  })
+
+  it('reports the binding that was pressed, though the table changed while the command ran', async () => {
+    let table = new Map([['cmd+n', bound('open')]])
+    const { reports, report } = reporter()
+    const t = target()
+    attach(() => table, registryOf(['open', 'close']), t, report)
+
+    t.press(ev('n', 'KeyN', { meta: true }))
+    table = new Map([['cmd+n', bound('close')]])
+
+    await t.settled()
+    expect(reports).toEqual([[ok(), bound('open')]])
+  })
+
+  it('an error before the invoke is thrown from the listener, not turned into a rejection', () => {
+    const t = target()
+    const broken = () => {
+      throw new Error('no table')
+    }
+    attach(broken, registryOf(['open']), t)
+
+    expect(() => t.press(ev('n', 'KeyN', { meta: true }))).toThrow('no table')
+  })
 })
 
 describe('keybindings', () => {
@@ -517,6 +640,18 @@ describe('keybindings', () => {
     t.press(cmdN())
 
     expect(received).toEqual([{}, { path: 'a.txt', lines: [1, 2] }])
+  })
+
+  it('its attach reports presses too', async () => {
+    const keys = keybindings(registryOf(['open']), defaults)
+    const { reports, report } = reporter()
+    const t = target()
+    keys.attach(t, report)
+
+    t.press(cmdN())
+
+    await t.settled()
+    expect(reports).toEqual([[ok(), bound('open')]])
   })
 
   it('the attached listener sees the swapped table after reload', async () => {

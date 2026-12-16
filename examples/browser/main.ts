@@ -1,7 +1,8 @@
 // One process: the counter, the registry, and both surfaces all live in the page.
-import { FAILED, OK, Registry, bind, failed, ok, validate } from '@ufo-soft/caelus'
+import { FAILED, OK, Registry, bind, failed, ok } from '@ufo-soft/caelus'
 import type { Registration } from '@ufo-soft/caelus'
 import { keybindings } from '@ufo-soft/caelus/keybindings'
+import type { Report } from '@ufo-soft/caelus/keybindings'
 
 import { commands } from './commands.js'
 
@@ -35,16 +36,23 @@ const positive = (raw: unknown) => ((raw as number) > 0 ? ok(raw) : failed('expe
 const allPositive = (raw: unknown) =>
   (raw as number[]).every((amount) => amount > 0) ? ok(raw) : failed('expected each to be more than zero')
 
-// The page reacts inside the handler, so every surface that invokes it is covered.
+// The page shows a success inside the handler, so every surface that invokes it is covered.
 const reacting = (registration: Registration): Registration => ({
   ...registration,
   handler: async (args) => {
     const outcome = await registration.handler(args)
-    log(outcome.kind === OK ? registration.name : `${registration.name}: ${outcome.reason}`)
-    if (outcome.kind === OK) render(outcome.data)
+    if (outcome.kind === OK) {
+      log(registration.name)
+      render(outcome.data)
+    }
     return outcome
   },
 })
+
+// A failure can come before any handler runs, so each surface reports its own.
+const report: Report = (outcome, { command }) => {
+  if (outcome.kind === FAILED) log(`${command}: ${outcome.reason}`)
+}
 
 const registry = new Registry()
 
@@ -72,12 +80,10 @@ registry.register({
 
 // --- surface 1: buttons, generated from the registry -------------------------
 
-// A button passes no args. When the command needs some, the registry refuses the invoke before any
-// handler runs, and the handlers are where this page reacts. So the button says why itself.
-const press = (r: Registration) => {
-  const checked = validate(r.command.parameters, {})
-  if (checked.kind === FAILED) log(`${r.name}: ${checked.reason}`)
-  else void registry.invoke(r.name, {})
+// A button passes no args, so a command that needs some fails.
+const press = async ({ name }: Registration) => {
+  const outcome = await registry.invoke(name, {})
+  report(outcome, { command: name, args: {} })
 }
 
 $('buttons').replaceChildren(
@@ -109,7 +115,7 @@ keymap.value = `[bindings]
 `
 
 const kb = keybindings(registry, defaults, () => keymap.value)
-kb.attach()
+kb.attach(window, report)
 
 const cell = (textContent: string) => Object.assign(document.createElement('td'), { textContent })
 

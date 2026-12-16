@@ -1,9 +1,10 @@
 // The page. The counter lives on the server; every counter command here is a forwarder
 // whose send() is a dispatch into the REST client. clearLog is the one command that lives
 // in the page. Same descriptions as the server binds, compiled in from the API's source.
-import { FAILED, OK, Registry, failed, forward, ok, validate } from '@ufo-soft/caelus'
+import { FAILED, OK, Registry, failed, forward, ok } from '@ufo-soft/caelus'
 import type { Args, Registration, Send } from '@ufo-soft/caelus'
 import { keybindings } from '@ufo-soft/caelus/keybindings'
+import type { Report } from '@ufo-soft/caelus/keybindings'
 
 import { commands } from '../api/registry/descriptions.js'
 import { counter } from './api.js'
@@ -53,7 +54,7 @@ registry.register(
     pending++
     const outcome = await send(name, args)
     pending--
-    log(outcome.kind === OK ? name : `${name}: ${outcome.reason}`)
+    if (outcome.kind === OK) log(name)
     if (pending === 0) void refresh()
     return outcome
   }),
@@ -68,14 +69,17 @@ registry.register({
   },
 })
 
+// A failure can come before a forwarder runs, so each surface reports its own.
+const report: Report = (outcome, { command }) => {
+  if (outcome.kind === FAILED) log(`${command}: ${outcome.reason}`)
+}
+
 // --- surface 1: buttons, generated from the registry -------------------------
 
-// A button passes no args. When the command needs some, the registry refuses the invoke before any
-// forwarder runs, and the forwarders are where this page reacts. So the button says why itself.
-const press = (r: Registration) => {
-  const checked = validate(r.command.parameters, {})
-  if (checked.kind === FAILED) log(`${r.name}: ${checked.reason}`)
-  else void registry.invoke(r.name, {})
+// A button passes no args, so a command that needs some fails.
+const press = async ({ name }: Registration) => {
+  const outcome = await registry.invoke(name, {})
+  report(outcome, { command: name, args: {} })
 }
 
 $('buttons').replaceChildren(
@@ -107,7 +111,7 @@ keymap.value = `[bindings]
 `
 
 const kb = keybindings(registry, defaults, () => keymap.value)
-kb.attach()
+kb.attach(window, report)
 
 const cell = (textContent: string) => Object.assign(document.createElement('td'), { textContent })
 
