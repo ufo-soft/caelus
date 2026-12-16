@@ -43,7 +43,7 @@ Each parameter becomes an option named after it, as written: a parameter `dryRun
 |---|---|---|
 | `string` | `--name <value>` | The text as given. |
 | `integer` | `--name <value>` | A whole number, checked before the handler runs. |
-| `json` | `--name <value>` | Any JSON, written inline and parsed before the handler runs. |
+| `json` | `--name <value>` | Any JSON, parsed before the handler runs. |
 | `boolean` | `--name` | `true` when present, `false` when absent. |
 
 The other fields of a parameter change the option:
@@ -73,6 +73,41 @@ A `boolean` with `default: true` becomes `--no-name`. The arg is `true` when the
 
 The CLI reads every `--no-name` option that way, so a parameter whose own name starts with `no-`
 cannot be an option, whatever its type. `cli()` rejects with an error that names the parameter.
+
+## Values from stdin
+
+An option given as `-` takes its value from stdin:
+
+```txt
+$ echo 'write the docs' | todo add --text -
+[{"text":"write the docs","priority":"normal","tags":[]}]
+
+$ todo add --text - < todo.txt
+[{"text":"ship it","priority":"normal","tags":[]}]
+```
+
+Use it for a value that is long or hard to quote, such as a `json` one. The shell opens the file, so
+the CLI reads only the text.
+
+`-` works for every option that takes a value, and for one member of a list. The text is read as UTF-8
+and checked like a value written inline. One newline at its end is removed, because `echo` and most
+editors add one.
+
+Only one option in a call can be `-`. Empty stdin is an error, because that is what a command that
+failed leaves in a pipe:
+
+```txt
+$ cat missing.txt | todo add --text -
+cat: missing.txt: No such file or directory
+error: stdin is empty
+```
+
+To pass empty text, write `--text ''`. To pass a plain dash, send it through stdin:
+`printf -- - | todo add --text -`.
+
+stdin is read before the options are checked. With nothing piped in, the CLI waits for typed input
+until `ctrl+d` (`ctrl+z` and enter on Windows), even when the call has a mistake such as `--txt -`. The
+error comes after that.
 
 ## Output
 
@@ -104,9 +139,14 @@ Options:
   -h, --help          display help for command
 ```
 
-## Output streams
+## Streams
 
-Output goes to `process.stdout` and `process.stderr`. To capture it, in a test or an embedded
-terminal, pass an `Io` with `out` and `err` functions as the fourth argument. See the
-[API reference](/api/@ufo-soft/caelus-cli/) for `cli`, `Io`, and the `optionOf` and `argsOf`
+Output goes to `process.stdout` and `process.stderr`, and `-` reads `process.stdin`. To replace them,
+in a test or an embedded terminal, pass an `Io` with `out` and `err` functions as the fourth argument.
+
+Its `in` function is optional, and returns a promise of all the text that `-` stands for. If that
+promise rejects, so does the one `cli` returns. Without `in`, the CLI reads no stdin, and a `-` is a
+value like any other.
+
+See the [API reference](/api/@ufo-soft/caelus-cli/) for `cli`, `Io`, and the `optionOf` and `argsOf`
 helpers.
