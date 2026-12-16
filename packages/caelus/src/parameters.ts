@@ -11,14 +11,15 @@ export interface Parameter {
   readonly name: string
   readonly type: ParameterType
   readonly description: string
-  /** The values a string may take. Ignored on any other type. */
+  /** The values a string may take. A registry refuses it on any other type. */
   readonly enum?: readonly string[]
-  /** A list of `type` instead of one. Ignored on a boolean. */
+  /** A list of `type` instead of one. A registry refuses it on a boolean. */
   readonly array?: boolean
   /** May be left out, and the handler then receives nothing under this name. Ignored on a boolean,
    *  which always has a default. */
   readonly optional?: boolean
-  /** What the handler receives when the arg is left out. Implies `optional`. */
+  /** What the handler receives when the arg is left out. Implies `optional`. A registry refuses one that
+   *  does not fit the parameter. */
   readonly default?: unknown
 }
 
@@ -65,6 +66,15 @@ function problemOf(p: Parameter, copy: unknown): string | undefined {
   if (copy === undefined) return p.optional ? undefined : `${p.name}: required`
   const check = checkOf(p)
   return copy !== UNCOPYABLE && check.fits(copy) ? undefined : `${p.name}: expected ${check.expected}`
+}
+
+/** What is wrong with a parameter as it is declared, if anything: a field that does not apply to its type, or a
+ *  default that its own check refuses. */
+export function misfitOf(p: Parameter): string | undefined {
+  if (p.enum && p.type !== 'string') return `${p.name}: enum applies only to a string`
+  if (p.array && p.type === 'boolean') return `${p.name}: array does not apply to a boolean`
+  const problem = p.default === undefined ? undefined : problemOf(p, copyOf(p, p.default))
+  return problem && `default of ${problem}`
 }
 
 /** A test for one value, and the words for what passes it. */
