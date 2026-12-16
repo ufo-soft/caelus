@@ -124,6 +124,12 @@ const agree: Case[] = [
     argv: ['--meta', '{"w":390,"deep":[1,null,{"k":"v"}]}'],
     call: { meta: { w: 390, deep: [1, null, { k: 'v' }] } },
   },
+  {
+    name: 'a json value that does not fit its schema, which no surface checks',
+    parameters: [{ ...meta, schema: { type: 'object', required: ['width'] } }],
+    argv: ['--meta', '["tall"]'],
+    call: { meta: ['tall'] },
+  },
   { name: 'a default left out', parameters: [labels], argv: [], call: {} },
   {
     name: 'a parameter named like something every object inherits, left out',

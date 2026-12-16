@@ -103,7 +103,7 @@ export function shapeOf(parameters: readonly Parameter[]): Record<string, z.ZodT
   return Object.fromEntries(parameters.map((p) => [p.name, fieldOf(p).describe(p.description)]))
 }
 
-// json is any value: a schema of the JSON types would be advertised as a recursive definition per parameter
+// json is any value: spelling out the JSON types would advertise a recursive definition per parameter
 const ONE: Record<ParameterType, z.ZodType> = {
   string: z.string(),
   integer: z.number().int(),
@@ -112,12 +112,42 @@ const ONE: Record<ParameterType, z.ZodType> = {
 }
 
 function fieldOf(parameter: Parameter): z.ZodType {
-  const { type } = parameter
-  if (type === 'boolean') return z.boolean().default(parameter.default === true)
-  const one = type === 'string' && parameter.enum ? z.enum(parameter.enum) : ONE[type]
-  const field = parameter.array ? z.array(one) : one
+  if (parameter.type === 'boolean') return z.boolean().default(parameter.default === true)
+  const member = memberOf(parameter)
+  const field = parameter.array ? z.array(member) : member
   if (parameter.default !== undefined) return field.default(parameter.default)
   return parameter.optional ? field.optional() : field
+}
+
+/** One member of the parameter's list, or its value when it takes no list. A schema is advertised and checks
+ *  nothing. */
+function memberOf({ name, type, enum: choices, schema }: Parameter): z.ZodType {
+  if (type === 'string' && choices) return z.enum(choices)
+  if (type === 'json' && schema) return z.unknown().meta(advertisable(name, schema))
+  return ONE[type]
+}
+
+/** A copy of the schema, because zod edits a schema in place when the tools are listed. Throws on one that would
+ *  mislead a host or break the tool list once it is nested in the tool's own: a ref into itself resolves from the
+ *  top of the tool's, zod can fail on a schema that is a ref, and zod refuses two fields with one id. */
+function advertisable(name: string, schema: object): Record<string, unknown> {
+  const refusal = (what: string) => new Error(`parameter "${name}": MCP can't advertise a schema ${what}`)
+  // through JSON, because structuredClone refuses a proxy
+  const copy = JSON.parse(JSON.stringify(schema)) as Record<string, unknown>
+  const [ref] = localRefs(copy)
+  if (ref) throw refusal(`with a $ref inside it: ${ref}`)
+  if (copy.$ref !== undefined) throw refusal(`that is a $ref itself: ${copy.$ref}`)
+  if (copy.id !== undefined) throw refusal(`with an id: ${copy.id}`)
+  return copy
+}
+
+/** Every `$ref` in a schema that points into the schema itself. A property may be named `$ref`, and then holds
+ *  a schema instead of a string. */
+function localRefs(value: unknown): string[] {
+  if (typeof value !== 'object' || value === null) return []
+  const { $ref } = value as { $ref?: unknown }
+  const own = typeof $ref === 'string' && $ref.startsWith('#') ? [$ref] : []
+  return [...own, ...Object.values(value).flatMap(localRefs)]
 }
 
 /** An Outcome as a tool result: ok is one text block, failed is the reason marked as an error.

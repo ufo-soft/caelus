@@ -17,8 +17,9 @@ What Caelus does not do, as of this version.
   other than `string`, and `array` on a `boolean`.
 - A handler whose command has readers starts after they finish. When two commands are invoked without
   awaiting the first, the second can run before it.
-- A `json` parameter is any JSON value. Its structure is not described to an MCP host or in the
-  CLI's help, and no surface checks that structure. The CLI checks only that the text parses.
+- A `json` parameter is any JSON value, and no surface checks its structure. The CLI checks only that
+  the text parses. A parameter's [`schema`](../guide/mcp.md#json-schemas) describes the structure to an
+  MCP host. It is not shown in the CLI's help, and no arg is checked against it.
 - A `json` arg can lose part of what code passes, and nothing reports it. An object loses a key that
   holds `undefined`. A list loses a property set on it. A class instance loses its methods, getters,
   and private fields. [JSON args](../guide/commands.md#json-args) has the full list.
@@ -59,6 +60,11 @@ What Caelus does not do, as of this version.
 - A parameter whose name starts with `no-` cannot be a CLI option, whatever its type: the CLI reads
   `--no-name` as turning `name` off. `cli()` rejects with an error that names the parameter. MCP
   takes the same parameter as it is.
+- An MCP server cannot advertise a `schema` with a `$ref` that starts with `#`, as zod writes for a
+  recursive type, even inside sample data such as `examples`. Nor can it advertise one with a `$ref` or
+  an `id` at its top level. `mcp()` throws an error that names the parameter.
+- The same `$id` in the schemas of two parameters of one command reaches the host, which may refuse the
+  tool. Nothing reports it.
 - An MCP server's tools are the commands registered when `mcp()` is called.
 
 ## Forwarding

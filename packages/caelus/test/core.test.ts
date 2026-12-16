@@ -303,6 +303,30 @@ describe('register refuses a command whose parameters are declared wrong', () =>
     expect(registering({ ...loud, array: true })).toThrow('parameters of make: loud: array does not apply to a boolean')
   })
 
+  it('a schema on anything but json', () => {
+    const schema = { type: 'object' }
+
+    expect(registering({ ...text, schema })).toThrow('parameters of make: text: schema applies only to json')
+    expect(registering({ ...ids, schema })).toThrow('parameters of make: ids: schema applies only to json')
+  })
+
+  it('a schema that is not JSON, such as one holding a BigInt or a function', () => {
+    const reason = 'parameters of make: schema of meta: expected a JSON Schema as plain data'
+
+    expect(registering({ ...meta, schema: { type: 'integer', maximum: 1n } })).toThrow(reason)
+    expect(registering({ ...meta, schema: { properties: { at: { check: () => true } } } })).toThrow(reason)
+  })
+
+  it('a schema that is not a plain object, such as a list or the object of a schema library', () => {
+    class Schema {
+      readonly type = 'object'
+    }
+    const reason = 'parameters of make: schema of meta: expected a JSON Schema as plain data'
+
+    expect(registering({ ...meta, schema: new Schema() })).toThrow(reason)
+    expect(registering({ ...meta, schema: [{ type: 'string' }] })).toThrow(reason)
+  })
+
   it('wherever it is among the parameters, and the first one is the one named', () => {
     expect(registering(text, { ...count, default: '5' }, { ...loud, array: true })).toThrow(
       'parameters of make: default of count: expected an integer',
@@ -333,6 +357,8 @@ describe('register refuses a command whose parameters are declared wrong', () =>
     expect(registering(...fitting)).not.toThrow()
     expect(registering({ ...ids, default: [1, 2] }, { ...colors, default: [] })).not.toThrow()
     expect(registering({ ...loud, array: false, optional: true }, { ...count, enum: undefined })).not.toThrow()
+    expect(registering({ ...meta, schema: { type: 'object' } }, { ...metas, schema: {} })).not.toThrow()
+    expect(registering({ ...meta, schema: runInNewContext('({ type: "object" })') as object })).not.toThrow()
   })
 })
 
