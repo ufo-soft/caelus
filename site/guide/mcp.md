@@ -71,6 +71,7 @@ The other fields of a parameter change the schema field:
 | `default` | The field is not in `required` and carries the default, which the handler receives when it is left out. |
 | `enum` | The field lists its allowed strings as `enum`. |
 | `array` | The field is an `array` whose `items` have the parameter's type. |
+| `schema` | The field is that [JSON Schema](#json-schemas), which the SDK does not check. |
 
 A field without `optional` or `default` is required. A `boolean` with `default: true` has that
 default in place of `false`.
@@ -91,17 +92,21 @@ The tool's input schema carries it as the parameter's field:
 
 ```json
 "reminder": {
-  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$schema": "http://json-schema.org/draft-07/schema#",
   "type": "object",
   "properties": {
     "every": { "type": "string", "enum": ["day", "week"] },
     "hour": { "type": "integer", "minimum": 0, "maximum": 23 }
   },
   "required": ["every", "hour"],
-  "additionalProperties": false,
   "description": "When to remind"
 }
 ```
+
+The SDK labels a tool's input schema as JSON Schema draft-07, so write `schema` in that draft. zod
+writes a later one unless `target` says `'draft-7'`, and a host that reads it as draft-07 can refuse
+args that the reader accepts. `io: 'input'` describes what the reader takes, so a field with a zod
+default is not required.
 
 `schema` only tells the host what to send. Caelus does not check an arg against it, on any surface, so
 an arg that does not match still reaches the handler. A [reader](./commands.md#readers) is the check.
@@ -121,12 +126,18 @@ On a parameter with `array`, `schema` describes each member of the list. The par
 replaces the schema's own. A `default` inside the schema is shown to the host and never filled in, so
 use the parameter's `default`.
 
-`mcp` and `stdio` throw on two kinds of schema, with an error that names the parameter:
+`mcp` throws on three kinds of schema, and `stdio` rejects, with an error that names the parameter:
 
 - One with a `$ref` that starts with `#`. The schema is nested in the tool's own, so the host would look
-  for the target in the wrong place. zod writes such a `$ref` for a recursive type.
+  for the target in the wrong place. zod writes such a `$ref` for a recursive type, and for a type
+  given an `id` with `.meta()`.
+- One with a `$ref` at its top level, which can break the server's whole tool list. A `$ref` to another
+  document works deeper in the schema.
 - One with an `id` at its top level. Two fields of a tool with the same `id` break the server's whole
   tool list.
+
+A recursive schema can name itself with `$id` and refer to that name. Use it on one parameter of a
+command only: a host may refuse a tool whose input schema has the same `$id` twice.
 
 ## Results
 

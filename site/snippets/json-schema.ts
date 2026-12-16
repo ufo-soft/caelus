@@ -4,6 +4,8 @@ import { Registry, failed, ok } from '@ufo-soft/caelus'
 
 const Reminder = z.object({ every: z.enum(['day', 'week']), hour: z.int().min(0).max(23) })
 
+const schema = z.toJSONSchema(Reminder, { target: 'draft-7', io: 'input' })
+
 const reminder = (raw: unknown) => {
   const read = Reminder.safeParse(raw)
   if (read.success) return ok(read.data)
@@ -16,7 +18,7 @@ registry.register({
   name: 'remind',
   command: {
     description: 'Set a reminder',
-    parameters: [{ name: 'reminder', type: 'json', description: 'When to remind', schema: z.toJSONSchema(Reminder) }],
+    parameters: [{ name: 'reminder', type: 'json', description: 'When to remind', schema }],
   },
   readers: { reminder },
   handler: ({ reminder }) => ok(reminder),

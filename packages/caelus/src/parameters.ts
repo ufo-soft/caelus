@@ -23,7 +23,7 @@ export interface Parameter {
   readonly default?: unknown
   /** A JSON Schema that tells a surface what a json value looks like, or each member of a list. No arg is
    *  checked against it: a reader does that. A registry refuses it on any other type. */
-  readonly schema?: Readonly<Record<string, unknown>>
+  readonly schema?: object
 }
 
 export type Args = Readonly<Record<string, unknown>>

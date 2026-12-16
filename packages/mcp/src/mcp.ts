@@ -103,8 +103,7 @@ export function shapeOf(parameters: readonly Parameter[]): Record<string, z.ZodT
   return Object.fromEntries(parameters.map((p) => [p.name, fieldOf(p).describe(p.description)]))
 }
 
-// json is any value, unless the parameter has a schema: one of the JSON types would be advertised as a recursive
-// definition per parameter
+// json is any value: spelling out the JSON types would advertise a recursive definition per parameter
 const ONE: Record<ParameterType, z.ZodType> = {
   string: z.string(),
   integer: z.number().int(),
@@ -114,30 +113,31 @@ const ONE: Record<ParameterType, z.ZodType> = {
 
 function fieldOf(parameter: Parameter): z.ZodType {
   if (parameter.type === 'boolean') return z.boolean().default(parameter.default === true)
-  const one = oneOf(parameter)
-  const field = parameter.array ? z.array(one) : one
+  const member = memberOf(parameter)
+  const field = parameter.array ? z.array(member) : member
   if (parameter.default !== undefined) return field.default(parameter.default)
   return parameter.optional ? field.optional() : field
 }
 
-/** The parameter's value, or one member when it takes a list. A schema is advertised and checks nothing. */
-function oneOf({ name, type, enum: choices, schema }: Parameter): z.ZodType {
+/** One member of the parameter's list, or its value when it takes no list. A schema is advertised and checks
+ *  nothing. */
+function memberOf({ name, type, enum: choices, schema }: Parameter): z.ZodType {
   if (type === 'string' && choices) return z.enum(choices)
   if (type === 'json' && schema) return z.unknown().meta(advertisable(name, schema))
   return ONE[type]
 }
 
-type Schema = NonNullable<Parameter['schema']>
-
-/** The schema as given. Throws on one that would mislead a host or break the tool list once it is nested in the
- *  tool's own: a ref into itself resolves from the top of the tool's, and zod refuses two fields with one id. */
-function advertisable(name: string, schema: Schema): Schema {
-  const [ref] = localRefs(schema)
-  if (ref) throw new Error(`parameter "${name}": MCP can't advertise a schema with a $ref inside it: ${ref}`)
-  if (schema.id !== undefined) {
-    throw new Error(`parameter "${name}": MCP can't advertise a schema with an id: ${schema.id}`)
-  }
-  return schema
+/** A copy of the schema, because zod edits a schema in place when the tools are listed. Throws on one that would
+ *  mislead a host or break the tool list once it is nested in the tool's own: a ref into itself resolves from the
+ *  top of the tool's, zod can fail on a schema that is a ref, and zod refuses two fields with one id. */
+function advertisable(name: string, schema: object): Record<string, unknown> {
+  const refusal = (what: string) => new Error(`parameter "${name}": MCP can't advertise a schema ${what}`)
+  const copy: Record<string, unknown> = { ...structuredClone(schema) }
+  const [ref] = localRefs(copy)
+  if (ref) throw refusal(`with a $ref inside it: ${ref}`)
+  if (copy.$ref !== undefined) throw refusal(`that is a $ref itself: ${copy.$ref}`)
+  if (copy.id !== undefined) throw refusal(`with an id: ${copy.id}`)
+  return copy
 }
 
 /** Every `$ref` in a schema that points into the schema itself. A property may be named `$ref`, and then holds

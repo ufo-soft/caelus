@@ -177,13 +177,19 @@ describe('mcp', () => {
     }
     const either = { oneOf: [{ type: 'string' }, size] }
 
-    /** What a host is told about one command's parameters. */
-    async function advertised(...parameters: Parameter[]) {
+    function drawing(...parameters: Parameter[]): Registry {
       const registry = new Registry()
       registry.register({ name: 'draw', command: { description: 'Draw', parameters }, handler: () => ok() })
-      const { tools } = await (await connected(registry)).listTools()
+      return registry
+    }
+
+    /** What a host is told about one command's parameters. */
+    async function advertised(...parameters: Parameter[]) {
+      const { tools } = await (await connected(drawing(...parameters))).listTools()
       return tools[0].inputSchema
     }
+
+    const building = (schema: object) => () => mcp(drawing({ ...meta, schema }), INFO)
 
     it('is advertised as that schema, under the description of the parameter', async () => {
       const { properties, required } = await advertised(
@@ -220,14 +226,51 @@ describe('mcp', () => {
       const node = { type: 'object', properties: { next: { $ref: '#/$defs/node' } } }
       const reason = 'parameter "meta": MCP can\'t advertise a schema with a $ref inside it: '
 
-      expect(() => shapeOf([{ ...meta, schema: { type: 'array', items: { $ref: '#' } } }])).toThrow(reason + '#')
-      expect(() => shapeOf([{ ...meta, schema: { $defs: { node }, anyOf: [node] } }])).toThrow(reason + '#/$defs/node')
+      expect(building({ type: 'array', items: { $ref: '#' } })).toThrow(reason + '#')
+      expect(building({ $defs: { node }, anyOf: [node] })).toThrow(reason + '#/$defs/node')
+    })
+
+    it('fails the server when it is built if the schema is a $ref itself, which can break the tool list', () => {
+      const schema = { $ref: 'https://example.com/size.json', allOf: [{ required: ['width'] }] }
+
+      expect(building(schema)).toThrow(
+        'parameter "meta": MCP can\'t advertise a schema that is a $ref itself: https://example.com/size.json',
+      )
     })
 
     it('fails the server when it is built if the schema has an id, since two alike would break the tool list', () => {
-      expect(() => shapeOf([{ ...meta, schema: { ...size, id: 'Size' } }])).toThrow(
+      expect(building({ ...size, id: 'Size' })).toThrow(
         'parameter "meta": MCP can\'t advertise a schema with an id: Size',
       )
+    })
+
+    it('rejects from stdio when the schema cannot be advertised', async () => {
+      const registry = drawing({ ...meta, schema: { ...size, id: 'Size' } })
+
+      await expect(stdio(registry, INFO, Readable.from([]), new PassThrough())).rejects.toThrow(
+        'parameter "meta": MCP can\'t advertise a schema with an id: Size',
+      )
+    })
+
+    it('is left as the app wrote it, however often the tools are listed, and may be frozen', async () => {
+      // zod merges nested anyOfs like these in place
+      const nullable = () => ({ anyOf: [{ anyOf: [{ type: 'string' }, { type: 'null' }] }, { type: 'number' }] })
+      const schema = nullable()
+      const frozen = nullable()
+      Object.freeze(frozen.anyOf[0])
+      const client = await connected(drawing({ ...meta, schema }, { ...meta, name: 'frozen', schema: frozen }))
+
+      expect(await client.listTools()).toEqual(await client.listTools())
+      expect(schema).toEqual(nullable())
+    })
+
+    it('may be typed by an interface, as JSON Schema libraries do', () => {
+      interface JsonSchema {
+        type: string
+      }
+      const schema: JsonSchema = { type: 'object' }
+
+      expect(building(schema)).not.toThrow()
     })
 
     it('may point to another document, and may describe a property named id or $ref', async () => {

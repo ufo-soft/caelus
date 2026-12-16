@@ -60,8 +60,11 @@ What Caelus does not do, as of this version.
 - A parameter whose name starts with `no-` cannot be a CLI option, whatever its type: the CLI reads
   `--no-name` as turning `name` off. `cli()` rejects with an error that names the parameter. MCP
   takes the same parameter as it is.
-- An MCP server cannot advertise a `schema` with a `$ref` that starts with `#`, which rules out
-  recursive types, or one with an `id`. `mcp()` throws an error that names the parameter.
+- An MCP server cannot advertise a `schema` with a `$ref` that starts with `#`, as zod writes for a
+  recursive type, or one with a `$ref` or an `id` at its top level. `mcp()` throws an error that names
+  the parameter.
+- The same `$id` in the schemas of two parameters of one command reaches the host, which may refuse the
+  tool. Nothing reports it.
 - An MCP server's tools are the commands registered when `mcp()` is called.
 
 ## Forwarding
