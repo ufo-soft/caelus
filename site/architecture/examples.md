@@ -15,6 +15,10 @@ declared. A button passes no args, so each page's `step` button always fails: `a
 Every amount has to be more than zero. [Readers](../guide/commands.md#readers) check that before the
 handlers run.
 
+Each page logs a success from inside its handlers or forwarders. A failure can come before either
+runs, so the surface that invoked the command logs it. A button has the outcome `invoke` returned, and
+the key listener [reports](../guide/keybindings.md#reporting-outcomes) its own.
+
 ## Browser
 
 [`examples/browser`](https://github.com/ufo-soft/caelus/tree/main/examples/browser): one process.
@@ -30,9 +34,6 @@ flowchart LR
 The handlers are bound to shared descriptions with `bind`. The buttons are built from
 `registry.all()`, and a textarea on the page is the keymap source, so editing it and reloading
 changes the chords. A `clearLog` command with a local handler sits beside the counter commands.
-
-The page writes its log from inside the handlers. A chord whose args a reader refuses never reaches
-one, so pressing it logs nothing.
 
 ## Desktop
 
