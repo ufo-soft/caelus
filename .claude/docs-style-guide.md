@@ -61,8 +61,9 @@ think there are two things.
 |---|---|---|
 | registry | a `Registry`: commands by name, and `invoke` | dispatcher, bus, store |
 | command | a `Command`: a description and its parameters | action, operation, task |
-| registration | a `Registration`: a name, a command, a handler | entry, record |
+| registration | a `Registration`: a name, a command, a handler, and any readers | entry, record |
 | handler | the function that runs a command | callback, listener, executor |
+| reader | a `Reader`: the function that checks what one arg means, before the handler | validator, parser |
 | parameter | one declared input of a command | argument (that's the value) |
 | args | the values passed to `invoke` | params, payload, input |
 | outcome | an `Outcome`: `ok` with data, or `failed` with a reason | result, response, return value |

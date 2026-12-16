@@ -4,13 +4,18 @@
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
-import { Registry, bind, ok } from '@ufo-soft/caelus'
+import { Registry, bind, failed, ok } from '@ufo-soft/caelus'
 import { cli } from '@ufo-soft/caelus-cli'
 import { stdio } from '@ufo-soft/caelus-mcp'
 
 import { commands } from './commands.js'
 
 export const DATABASE = join(homedir(), '.caelus-example.sqlite')
+
+// What an amount has to be beyond its type. The registry runs these before a handler.
+const positive = (raw: unknown) => ((raw as number) > 0 ? ok(raw) : failed('expected more than zero'))
+const allPositive = (raw: unknown) =>
+  (raw as number[]).every((amount) => amount > 0) ? ok(raw) : failed('expected each to be more than zero')
 
 export function counter(): { registry: Registry; current: () => number } {
   const db = new DatabaseSync(DATABASE)
@@ -34,12 +39,16 @@ export function counter(): { registry: Registry; current: () => number } {
 
   const registry = new Registry()
   registry.register(
-    bind(commands, {
-      increment: ({ by }) => adjusted(by as number),
-      decrement: ({ by }) => adjusted(-(by as number)),
-      reset: () => ok(value(reset.get())),
-      step: ({ amounts, direction }) => stepped(amounts as number[], direction as string),
-    }),
+    bind(
+      commands,
+      {
+        increment: ({ by }) => adjusted(by as number),
+        decrement: ({ by }) => adjusted(-(by as number)),
+        reset: () => ok(value(reset.get())),
+        step: ({ amounts, direction }) => stepped(amounts as number[], direction as string),
+      },
+      { increment: { by: positive }, decrement: { by: positive }, step: { amounts: allPositive } },
+    ),
   )
   return { registry, current: () => value(read.get()) }
 }

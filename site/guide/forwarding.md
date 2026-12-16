@@ -45,7 +45,7 @@ arrives:
 The receiving end is a trust boundary. Check that a name arrived before invoking, as above; the
 snippet passes `{}` when no args arrived. The registry checks the rest: that the name exists, that
 the args are an object, and that they fit the command's parameters. What the args mean is for the
-handlers to check.
+handlers to check, or their [readers](./commands.md#readers).
 
 A forwarder is invoked like any registration, so the sending registry checks the args and fills in
 defaults before it calls `send`. The receiving registry checks them again.

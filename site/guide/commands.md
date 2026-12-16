@@ -51,8 +51,10 @@ cannot be copied, such as one holding a function, fails with `details: expected 
 class instance arrives as a plain object without its methods.
 
 The args are typed as `Readonly<Record<string, unknown>>`. The types do not
-record the check, so a handler casts what it reads. What the check cannot know stays with the handler:
-that a string is not empty, that an id exists.
+record the check, so a handler casts what it reads.
+
+The check does not know what a value means: that a string is not empty, that an id exists. A handler
+checks that itself, or a [reader](#readers) checks it first.
 
 Every surface dispatches through `invoke`, so the check covers a [key chord](./keybindings.md), a
 button, and a [forwarder](./forwarding.md). The [CLI](./cli.md) and [MCP](./mcp.md) surfaces also
@@ -75,6 +77,67 @@ A handler returns an outcome, or a promise of one. Build it with `ok(data)` or `
 Return `failed` for anything the caller should see as a failure: bad args, a missing record, a
 refused operation. An exception thrown by a handler is not caught. It rejects the promise `invoke`
 returns.
+
+## Readers
+
+A reader checks what one arg means. It takes the arg and returns an outcome: `ok` with the value the
+handler receives in its place, or `failed` with what is wrong. A registration holds its readers by
+parameter name:
+
+<<< @/snippets/readers.ts#register
+
+The caller passes an id, and the handler receives the todo. An arg without a reader reaches the
+handler unchanged.
+
+<<< @/snippets/readers.ts#invoke
+
+```txt
+{ kind: 'ok', data: { text: 'review the docs', done: false } }
+{ kind: 'failed', reason: 'todo: no such todo' }
+{ kind: 'failed', reason: 'text: must not be empty' }
+{ kind: 'failed', reason: 'todo: expected an integer' }
+```
+
+Readers run in the order they are listed, and the first failure stops. The second call has two bad
+args and reports one. The handler does not run after a failure.
+
+The last call fails the [check](#checking), which comes first. An arg of the wrong type never reaches
+a reader.
+
+A reader may return a promise. One that throws rejects the promise `invoke` returns, as a handler
+does.
+
+A list reaches its reader whole. An arg that is left out is read as its parameter's default. With no
+default it is not read, and the handler receives nothing for it.
+
+`register` throws when a reader's name is not one of the command's parameters, and registers nothing
+from that call.
+
+A registration rebuilt from its `name`, `command`, and `handler` has no readers. Spread it to keep
+them.
+
+### Composing readers
+
+A parameter has one reader. To check several things about an arg, write a reader that calls another:
+
+<<< @/snippets/readers.ts#compose
+
+`notDone` runs only on a todo that exists.
+
+### Readers with `bind`
+
+`bind` pairs [shared descriptions](#shared-descriptions) with handlers. It takes readers as its third
+argument, by command and then by parameter:
+
+<<< @/snippets/readers.ts#bind
+
+```txt
+{ kind: 'ok', data: { text: 'review the docs', done: true } }
+{ kind: 'failed', reason: 'todo: already done' }
+```
+
+Readers belong to the process that runs the handler. A [forwarder](./forwarding.md) has none, so it
+sends the arg as it was given.
 
 ## Invoking
 
@@ -125,7 +188,8 @@ Then pair them with handlers using `bind`:
 <<< @/snippets/bind.ts#bind
 
 `bind` returns one registration per description. A description without a handler fails to compile,
-and so does a handler written inline for a name that has no description.
+and so do a handler or readers written inline for a name that has no description. Readers built
+elsewhere for such a name are ignored.
 
 The check needs the exact keys. An object annotated as `Commands` has plain `string` keys, and `bind`
 rejects it. `satisfies Commands` checks the shape and keeps the keys.
