@@ -8,7 +8,8 @@ surface can project them outward without core knowing that surface exists.
 
 ## Core
 
-Zero dependencies. `src/core.ts` is the whole thing.
+Zero dependencies. Start reading at `src/core.ts`: it holds the registry, and
+exports the rest from the files beside it.
 
 ```ts
 import { Registry, ok, failed } from '@ufo-soft/caelus'
