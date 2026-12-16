@@ -25,7 +25,8 @@ A parameter is required unless it is optional or has a default. A `boolean` alwa
 
 `enum` applies to a `string`, `schema` to a `json`, and `array` to every type but `boolean`.
 `register` throws when one is on a type it does not apply to, when a `default` does not fit its
-parameter, or when a `schema` is not plain data. It registers nothing from that call.
+parameter, or when a `schema` is not plain data, such as a zod schema that was not turned into a JSON
+Schema. It registers nothing from that call.
 
 ## Checking
 

@@ -76,7 +76,8 @@ The other fields of a parameter change the schema field:
 A field without `optional` or `default` is required. A `boolean` with `default: true` has that
 default in place of `false`.
 
-The SDK validates the arguments against the schema before the handler runs. An argument the schema
+The SDK validates the arguments against the input schema before the handler runs, apart from what a
+parameter's own [`schema`](#json-schemas) says. An argument the input schema
 does not name is an error result that names it, and the schema says so with
 `"additionalProperties": false`. The rules match the [CLI](./cli.md)'s, apart from the two differences
 under [known limits](../architecture/limits.md#cli-and-mcp).
@@ -122,15 +123,17 @@ The one above uses the zod schema that `schema` was made from:
 }
 ```
 
-On a parameter with `array`, `schema` describes each member of the list. The parameter's `description`
-replaces the schema's own. A `default` inside the schema is shown to the host and never filled in, so
-use the parameter's `default`.
+The parameter's `description` replaces the schema's own. On a parameter with `array`, `schema` describes
+each member of the list: the list has the parameter's `description`, and each member keeps the schema's.
+
+Caelus shows a `default` inside the schema to the host and never fills it in. For the whole arg, use the
+parameter's `default`. For a field inside it, the reader can fill it in, as a zod schema does.
 
 `mcp` throws on three kinds of schema, and `stdio` rejects, with an error that names the parameter:
 
 - One with a `$ref` that starts with `#`. The schema is nested in the tool's own, so the host would look
   for the target in the wrong place. zod writes such a `$ref` for a recursive type, and for a type
-  given an `id` with `.meta()`.
+  given an `id` with `.meta()`. One inside sample data, such as `examples`, is refused too.
 - One with a `$ref` at its top level, which can break the server's whole tool list. A `$ref` to another
   document works deeper in the schema.
 - One with an `id` at its top level. Two fields of a tool with the same `id` break the server's whole

@@ -132,7 +132,8 @@ function memberOf({ name, type, enum: choices, schema }: Parameter): z.ZodType {
  *  top of the tool's, zod can fail on a schema that is a ref, and zod refuses two fields with one id. */
 function advertisable(name: string, schema: object): Record<string, unknown> {
   const refusal = (what: string) => new Error(`parameter "${name}": MCP can't advertise a schema ${what}`)
-  const copy: Record<string, unknown> = { ...structuredClone(schema) }
+  // through JSON, because structuredClone refuses a proxy
+  const copy = JSON.parse(JSON.stringify(schema)) as Record<string, unknown>
   const [ref] = localRefs(copy)
   if (ref) throw refusal(`with a $ref inside it: ${ref}`)
   if (copy.$ref !== undefined) throw refusal(`that is a $ref itself: ${copy.$ref}`)

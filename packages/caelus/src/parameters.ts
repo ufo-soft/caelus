@@ -77,10 +77,19 @@ export function misfitOf(p: Parameter): string | undefined {
   if (p.enum && p.type !== 'string') return `${p.name}: enum applies only to a string`
   if (p.array && p.type === 'boolean') return `${p.name}: array does not apply to a boolean`
   if (p.schema && p.type !== 'json') return `${p.name}: schema applies only to json`
-  if (p.schema && plainCopy(p.schema) === NOT_JSON) return `schema of ${p.name}: expected plain data`
+  if (p.schema && !(isPlain(p.schema) && plainCopy(p.schema) !== NOT_JSON)) {
+    return `schema of ${p.name}: expected a JSON Schema as plain data`
+  }
   if (p.default === undefined) return undefined
   const problem = problemOf(p, copyOf(p, p.default))
   return problem && `default of ${problem}`
+}
+
+/** Not a list or a class instance, such as the schema object of a library. A plain object from another frame or
+ *  window has a different Object.prototype, so this asks whether the prototype has one of its own. */
+function isPlain(value: object): boolean {
+  const prototype: unknown = Object.getPrototypeOf(value)
+  return prototype === null || Object.getPrototypeOf(prototype) === null
 }
 
 /** A test for one value, and the words for what passes it. */

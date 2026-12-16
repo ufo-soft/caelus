@@ -228,6 +228,14 @@ describe('mcp', () => {
 
       expect(building({ type: 'array', items: { $ref: '#' } })).toThrow(reason + '#')
       expect(building({ $defs: { node }, anyOf: [node] })).toThrow(reason + '#/$defs/node')
+      expect(building({ anyOf: [{ type: 'null' }, { $ref: '#/$defs/node' }] })).toThrow(reason + '#/$defs/node')
+    })
+
+    it('is refused when it is the zod schema itself, not the JSON Schema that zod writes from it', () => {
+      const reason = 'parameters of draw: schema of meta: expected a JSON Schema as plain data'
+
+      expect(building(z.object({ width: z.int() }))).toThrow(reason)
+      expect(building(z.union([z.string(), z.int()]))).toThrow(reason)
     })
 
     it('fails the server when it is built if the schema is a $ref itself, which can break the tool list', () => {
@@ -264,6 +272,12 @@ describe('mcp', () => {
       expect(schema).toEqual(nullable())
     })
 
+    it('may be a proxy, as a reactive object is', async () => {
+      const { properties } = await advertised({ ...meta, schema: new Proxy(size, {}) })
+
+      expect(properties!.meta).toEqual({ ...size, description: 'Anything else' })
+    })
+
     it('may be typed by an interface, as JSON Schema libraries do', () => {
       interface JsonSchema {
         type: string
@@ -274,7 +288,8 @@ describe('mcp', () => {
     })
 
     it('may point to another document, and may describe a property named id or $ref', async () => {
-      const elsewhere = { type: 'object', properties: { size: { $ref: 'https://example.com/size.json' } } }
+      const there = { $ref: 'https://example.com/shapes.json#/$defs/size' }
+      const elsewhere = { type: 'object', properties: { size: there } }
       const named = { type: 'object', properties: { id: { type: 'string' }, $ref: { type: 'string' } } }
       const { properties } = await advertised({ ...meta, schema: elsewhere }, { ...meta, name: 'named', schema: named })
 
