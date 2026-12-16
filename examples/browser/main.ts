@@ -81,7 +81,10 @@ registry.register({
 // --- surface 1: buttons, generated from the registry -------------------------
 
 // A button passes no args, so a command that needs some fails.
-const press = async ({ name }: Registration) => report(await registry.invoke(name, {}), { command: name, args: {} })
+const press = async ({ name }: Registration) => {
+  const outcome = await registry.invoke(name, {})
+  report(outcome, { command: name, args: {} })
+}
 
 $('buttons').replaceChildren(
   ...registry.all().map((r) =>

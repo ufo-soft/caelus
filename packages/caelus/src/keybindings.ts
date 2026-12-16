@@ -178,11 +178,11 @@ export type Report = (outcome: Outcome, binding: Binding) => void
 /** One keydown listener; reads the table through a thunk so a reload is just a swap. Reports the outcome
  *  of every press of a bound chord. Returns the detach. */
 export function attach(table: () => Table, registry: Registry, target: KeyTarget = window, report: Report = () => {}) {
-  const listener = async (e: Event) => {
+  const listener = (e: Event) => {
     const binding = table().get(chordOf(e as KeyboardEvent))
     if (!binding) return
     e.preventDefault()
-    report(await registry.invoke(binding.command, binding.args), binding)
+    return registry.invoke(binding.command, binding.args).then((outcome) => report(outcome, binding))
   }
   target.addEventListener('keydown', listener)
   return () => target.removeEventListener('keydown', listener)
@@ -194,7 +194,7 @@ export type Source = () => string | Promise<string>
 export interface Keybindings {
   /** The current resolved table. Replaced wholesale on a successful reload, never mutated. */
   readonly table: Table
-  /** Adds the keydown listener, which reports each press to `report`; returns the detach. */
+  /** Adds the keydown listener, which reports each press of a bound chord to `report`; returns the detach. */
   attach(target?: KeyTarget, report?: Report): () => void
   /** Re-reads the source and swaps the table. On failure the previous table stays and the reason is returned. */
   reload(): Promise<Outcome<Table>>

@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 
 import { FAILED, Registry, failed, ok } from '../src/core.js'
 import type { Args, Outcome, Parameter } from '../src/core.js'
@@ -16,24 +16,27 @@ const openParameters: Parameter[] = [
 
 /** Captures the keydown listener so a test can fire events at it. */
 function target() {
-  const listeners = new Set<(e: Event) => void>()
+  const listeners = new Set<(e: Event) => unknown>()
+  const running: unknown[] = []
   return {
     addEventListener: (_type: string, fn: EventListenerOrEventListenerObject | null) => {
-      listeners.add(fn as (e: Event) => void)
+      listeners.add(fn as (e: Event) => unknown)
     },
     removeEventListener: (_type: string, fn: EventListenerOrEventListenerObject | null) => {
-      listeners.delete(fn as (e: Event) => void)
+      listeners.delete(fn as (e: Event) => unknown)
     },
     press: (e: ReturnType<typeof ev>) => {
       const prevented = { value: false }
       const event = Object.assign(e, { preventDefault: () => (prevented.value = true) })
-      for (const listener of listeners) listener(event)
+      for (const listener of listeners) running.push(listener(event))
       return prevented.value
     },
+    /** Waits for every press so far, and rejects with what a handler threw. */
+    settled: () => Promise.all(running),
   }
 }
 
-/** Records what presses report. A report comes after the press returns, so a test waits for it. */
+/** Records what presses report. A report comes after the press returns, so a test awaits settled() first. */
 function reporter() {
   const reports: [Outcome, Binding][] = []
   const report: Report = (outcome, binding) => {
@@ -441,7 +444,8 @@ describe('attach', () => {
 
     t.press(ev('n', 'KeyN', { meta: true }))
 
-    await vi.waitFor(() => expect(reports).toEqual([[ok('a.txt'), binding]]))
+    await t.settled()
+    expect(reports).toEqual([[ok('a.txt'), binding]])
     expect(reports[0][1]).toBe(binding)
   })
 
@@ -458,7 +462,8 @@ describe('attach', () => {
 
     t.press(ev('n', 'KeyN', { meta: true }))
 
-    await vi.waitFor(() => expect(reports).toEqual([[failed('no such file'), bound('open')]]))
+    await t.settled()
+    expect(reports).toEqual([[failed('no such file'), bound('open')]])
   })
 
   it('reports a press that a reader refuses, though the handler never runs', async () => {
@@ -477,7 +482,8 @@ describe('attach', () => {
 
     t.press(ev('n', 'KeyN', { meta: true }))
 
-    await vi.waitFor(() => expect(reports).toEqual([[failed('path: no such file'), binding]]))
+    await t.settled()
+    expect(reports).toEqual([[failed('path: no such file'), binding]])
     expect(fired).toEqual([])
   })
 
@@ -489,7 +495,50 @@ describe('attach', () => {
     t.press(ev('x', 'KeyX', { meta: true }))
     t.press(ev('n', 'KeyN', { meta: true }))
 
-    await vi.waitFor(() => expect(reports).toEqual([[ok(), bound('open')]]))
+    await t.settled()
+    expect(reports).toEqual([[ok(), bound('open')]])
+  })
+
+  it('does not report a press whose handler throws', async () => {
+    const registry = new Registry()
+    registry.register({
+      name: 'open',
+      command: { description: 'open', parameters: [] },
+      handler: () => {
+        throw new Error('disk on fire')
+      },
+    })
+    const { reports, report } = reporter()
+    const t = target()
+    attach(() => new Map([['cmd+n', bound('open')]]), registry, t, report)
+
+    t.press(ev('n', 'KeyN', { meta: true }))
+
+    await expect(t.settled()).rejects.toThrow('disk on fire')
+    expect(reports).toEqual([])
+  })
+
+  it('reports the binding that was pressed, though the table changed while the command ran', async () => {
+    let table = new Map([['cmd+n', bound('open')]])
+    const { reports, report } = reporter()
+    const t = target()
+    attach(() => table, registryOf(['open', 'close']), t, report)
+
+    t.press(ev('n', 'KeyN', { meta: true }))
+    table = new Map([['cmd+n', bound('close')]])
+
+    await t.settled()
+    expect(reports).toEqual([[ok(), bound('open')]])
+  })
+
+  it('an error before the invoke is thrown from the listener, not turned into a rejection', () => {
+    const t = target()
+    const broken = () => {
+      throw new Error('no table')
+    }
+    attach(broken, registryOf(['open']), t)
+
+    expect(() => t.press(ev('n', 'KeyN', { meta: true }))).toThrow('no table')
   })
 })
 
@@ -601,7 +650,8 @@ describe('keybindings', () => {
 
     t.press(cmdN())
 
-    await vi.waitFor(() => expect(reports).toEqual([[ok(), bound('open')]]))
+    await t.settled()
+    expect(reports).toEqual([[ok(), bound('open')]])
   })
 
   it('the attached listener sees the swapped table after reload', async () => {
