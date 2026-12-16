@@ -8,7 +8,7 @@ surface can project them outward without core knowing that surface exists.
 
 ## Core
 
-Zero dependencies. `src/core.ts` is the whole thing.
+Zero dependencies.
 
 ```ts
 import { Registry, ok, failed } from '@ufo-soft/caelus'

@@ -42,9 +42,14 @@ bar stays high. It is not hostility, and it is not a signal to give in.
 
 ```
 packages/caelus/     @ufo-soft/caelus
-  src/core.ts          Registry, Registration, Command, Parameter, Reader, Outcome, validate, forward. The narrow waist.
+  src/core.ts          Registry, Registration, Command, Handler, bind, forward. The narrow waist, and the package's
+                       main entry point: it exports the public names of the three files below.
+  src/outcome.ts       Outcome, ok, failed, render. Imports nothing.
+  src/parameters.ts    Parameter, Args, validate. What a command takes, and the check of what it was given.
+  src/readers.ts       Reader, Readers, readArgs. An app's own checks, run after validate.
   src/keybindings.ts   canonical, chordOf, parseKeymap, resolve, attach, keybindings. One file by design.
-  test/                One test file per module. Fakes are small helpers in the test file.
+  typedoc.json         Names the two entry points, so the API reference has no section for the other files.
+  test/                One test file per entry point. Fakes are small helpers in the test file.
     core.bench.ts        Times validate, one case per shape of args, and invoke. Run by npm run bench, not by npm test.
 packages/cli/        @ufo-soft/caelus-cli: cli, optionOf, argsOf. A registry as a commander CLI.
 packages/mcp/        @ufo-soft/caelus-mcp: mcp, stdio, shapeOf, resultOf. A registry as an MCP server (official SDK).
