@@ -22,8 +22,9 @@ Each parameter has a `name`, a `type`, and a `description`. Four more fields are
 A parameter is required unless it is optional or has a default. A `boolean` always has a default:
 `false`, unless `default` says `true`.
 
-`enum` applies to a `string`, and `array` to every type but `boolean`. On any other type they are
-ignored.
+`enum` applies to a `string`, and `array` to every type but `boolean`. `register` throws when either
+is on a type it does not apply to, or when a `default` does not fit its parameter. It registers
+nothing from that call.
 
 ## Checking
 

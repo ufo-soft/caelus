@@ -1,6 +1,6 @@
 import { FAILED, failed } from './outcome.js'
 import type { Outcome } from './outcome.js'
-import { strangers, validate } from './parameters.js'
+import { misfitOf, strangers, validate } from './parameters.js'
 import type { Args, Parameter } from './parameters.js'
 import { readArgs } from './readers.js'
 import type { Readers } from './readers.js'
@@ -64,6 +64,8 @@ export class Registry {
   register(registrations: Registration | readonly Registration[]): void {
     const all = [registrations].flat()
     for (const r of all) {
+      const misfit = r.command.parameters.map(misfitOf).find(Boolean)
+      if (misfit) throw new Error(`parameters of ${r.name}: ${misfit}`)
       const [stranger] = strangers(r.command.parameters, r.readers ?? {})
       if (stranger) throw new Error(`readers of ${r.name}: ${stranger}`)
     }

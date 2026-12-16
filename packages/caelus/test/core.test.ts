@@ -244,6 +244,96 @@ describe('Registry', () => {
   })
 })
 
+describe('register refuses a command whose parameters are declared wrong', () => {
+  const taking = (...parameters: Parameter[]): Registration => ({
+    ...trivial('make'),
+    command: { description: 'Make it', parameters },
+  })
+  const registering =
+    (...parameters: Parameter[]) =>
+    () =>
+      new Registry().register(taking(...parameters))
+
+  it('a default of the wrong type', () => {
+    expect(registering({ ...text, default: 5 })).toThrow('parameters of make: default of text: expected a string')
+    expect(registering({ ...count, default: '5' })).toThrow('parameters of make: default of count: expected an integer')
+    expect(registering({ ...loud, default: 'yes' })).toThrow(
+      'parameters of make: default of loud: expected true or false',
+    )
+  })
+
+  it('a default of null, unless the parameter is json', () => {
+    expect(registering({ ...note, default: null })).toThrow('parameters of make: default of note: expected a string')
+    expect(registering({ ...loud, default: null })).toThrow(
+      'parameters of make: default of loud: expected true or false',
+    )
+    expect(registering({ ...meta, default: null })).not.toThrow()
+  })
+
+  it('a default outside the enum', () => {
+    expect(registering({ ...color, default: 'blue' })).toThrow(
+      'parameters of make: default of color: expected one of red, green',
+    )
+  })
+
+  it('a default that is no list, or has a member that does not fit, on a parameter that takes a list', () => {
+    const reason = 'parameters of make: default of ids: expected a list, each an integer'
+
+    expect(registering({ ...ids, default: 1 })).toThrow(reason)
+    expect(registering({ ...ids, default: [1, '2'] })).toThrow(reason)
+  })
+
+  it('a json default that cannot be copied, such as a function', () => {
+    expect(registering({ ...meta, default: () => 1 })).toThrow(
+      'parameters of make: default of meta: expected plain data',
+    )
+  })
+
+  it('an enum on anything but a string', () => {
+    expect(registering({ ...count, enum: ['1', '2'] })).toThrow(
+      'parameters of make: count: enum applies only to a string',
+    )
+    expect(registering({ ...loud, enum: ['yes'] })).toThrow('parameters of make: loud: enum applies only to a string')
+    expect(registering({ ...meta, enum: ['a'] })).toThrow('parameters of make: meta: enum applies only to a string')
+  })
+
+  it('an array on a boolean', () => {
+    expect(registering({ ...loud, array: true })).toThrow('parameters of make: loud: array does not apply to a boolean')
+  })
+
+  it('wherever it is among the parameters, and the first one is the one named', () => {
+    expect(registering(text, { ...count, default: '5' }, { ...loud, array: true })).toThrow(
+      'parameters of make: default of count: expected an integer',
+    )
+  })
+
+  it('along with every other command in the same list', () => {
+    const registry = new Registry()
+
+    expect(() => registry.register([trivial('first'), taking({ ...count, default: '5' })])).toThrow(
+      'parameters of make: default of count: expected an integer',
+    )
+    expect(registry.all()).toEqual([])
+  })
+
+  it('and keeps the command already registered under that name', () => {
+    const registry = new Registry()
+    const first = taking(count)
+    registry.register(first)
+
+    expect(() => registry.register(taking({ ...count, default: '5' }))).toThrow()
+    expect(registry.retrieve('make')).toBe(first)
+  })
+
+  it('but not one whose fields fit, or say nothing', () => {
+    const fitting = [text, count, loud, wrap, note, color, tags, ids, meta, colors, metas]
+
+    expect(registering(...fitting)).not.toThrow()
+    expect(registering({ ...ids, default: [1, 2] }, { ...colors, default: [] })).not.toThrow()
+    expect(registering({ ...loud, array: false, optional: true }, { ...count, enum: undefined })).not.toThrow()
+  })
+})
+
 describe('readers', () => {
   const at: Parameter = { name: 'at', type: 'string', description: 'A position, as line:col' }
 
