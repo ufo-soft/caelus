@@ -1,10 +1,10 @@
 import { bench, describe } from 'vitest'
 
-import { validate } from '../src/core.js'
+import { Registry, ok, validate } from '../src/core.js'
 import type { Parameter } from '../src/core.js'
 
-// What a call to validate costs, one case per shape of work. Run with `npm run bench`. CLAUDE.md says how to
-// compare two versions of the code.
+// What a call to validate costs, one case per shape of work, and what a whole invoke costs. Run with
+// `npm run bench`. CLAUDE.md says how to compare two versions of the code.
 
 const text: Parameter = { name: 'text', type: 'string', description: 'What to add' }
 const count: Parameter = { name: 'count', type: 'integer', description: 'How many' }
@@ -61,5 +61,33 @@ describe('validate, refused', () => {
 
   bench('a large json value', () => {
     validate([meta, count], { meta: actions, count: 'three' })
+  })
+})
+
+// A whole call: validate, the readers, then a handler that does nothing. Every case has the same args, so
+// the difference between two cases is what their readers cost.
+describe('invoke', () => {
+  const command = { description: 'Run it', parameters: primitives }
+  const args = { text: 'hi', count: 3, loud: true, color: 'red' }
+  const handler = () => ok()
+  const pass = (raw: unknown) => ok(raw)
+
+  const registry = new Registry()
+  registry.register([
+    { name: 'none', command, handler },
+    { name: 'one', command, handler, readers: { text: pass } },
+    { name: 'four', command, handler, readers: { text: pass, count: pass, loud: pass, color: pass } },
+  ])
+
+  bench('no readers', async () => {
+    await registry.invoke('none', args)
+  })
+
+  bench('one reader', async () => {
+    await registry.invoke('one', args)
+  })
+
+  bench('four readers', async () => {
+    await registry.invoke('four', args)
   })
 })

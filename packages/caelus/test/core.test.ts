@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { Registry, bind, failed, forward, ok, render, validate } from '../src/core.js'
-import type { Args, Command, Commands, Parameter, Registration } from '../src/core.js'
+import type { Args, Command, Commands, Handler, Parameter, Readers, Registration } from '../src/core.js'
 
 /** A registry with "doThingInCoolApp" registered. `received` captures what the
  *  handler actually got, so the happy path is assertable. */
@@ -241,6 +241,162 @@ describe('Registry', () => {
     expect(found?.command.description).toBe('super cool function for library')
 
     expect(registry.retrieve('nope')).toBeUndefined()
+  })
+})
+
+describe('readers', () => {
+  const at: Parameter = { name: 'at', type: 'string', description: 'A position, as line:col' }
+
+  const location = (raw: unknown) => {
+    const [, line, col] = /^(\d+):(\d+)$/.exec(raw as string) ?? []
+    return line && col ? ok({ line: Number(line), col: Number(col) }) : failed('expected line:col')
+  }
+
+  const echo: Handler = (args) => ok(args)
+
+  /** A reader that hands every value over as it is, and the values it was given. */
+  function recorder() {
+    const raws: unknown[] = []
+    const reader = (raw: unknown) => {
+      raws.push(raw)
+      return ok(raw)
+    }
+    return { raws, reader }
+  }
+
+  /** A registry whose one command, "run", takes these parameters through these readers. */
+  function registryOf(parameters: readonly Parameter[], readers: Readers, handler: Handler = echo): Registry {
+    const registry = new Registry()
+    registry.register({ name: 'run', command: { description: 'Run it', parameters }, handler, readers })
+    return registry
+  }
+
+  it('the handler receives what a reader returned, and every other arg as it was', async () => {
+    const registry = registryOf([at, text], { at: location })
+
+    const outcome = await registry.invoke('run', { at: '10:4', text: 'milk' })
+
+    expect(outcome).toStrictEqual(ok({ at: { line: 10, col: 4 }, text: 'milk' }))
+  })
+
+  it('a failed reader is a failed outcome naming the arg, and the handler does not run', async () => {
+    const received: Args[] = []
+    const registry = registryOf([at], { at: location }, (args) => {
+      received.push(args)
+      return ok()
+    })
+
+    expect(await registry.invoke('run', { at: 'here' })).toEqual(failed('at: expected line:col'))
+    expect(received).toEqual([])
+  })
+
+  it('the first failure stops: the readers after it do not run', async () => {
+    const { raws, reader } = recorder()
+    const registry = registryOf([at, text], { at: location, text: reader })
+
+    expect(await registry.invoke('run', { at: 'here', text: 'milk' })).toEqual(failed('at: expected line:col'))
+    expect(raws).toEqual([])
+  })
+
+  it('a reader may be async, beside one that is not', async () => {
+    const idOf = async (raw: unknown) => (raw === 'milk' ? ok(7) : failed('no such todo'))
+    const registry = registryOf([at, text], { at: location, text: idOf })
+
+    expect(await registry.invoke('run', { at: '10:4', text: 'milk' })).toStrictEqual(
+      ok({ at: { line: 10, col: 4 }, text: 7 }),
+    )
+    expect(await registry.invoke('run', { at: '10:4', text: 'eggs' })).toEqual(failed('text: no such todo'))
+  })
+
+  it('a reader that throws rejects the invoke, as a handler that throws does', async () => {
+    const broken = () => {
+      throw new Error('kaboom')
+    }
+
+    await expect(registryOf([at], { at: broken }).invoke('run', { at: '10:4' })).rejects.toThrow('kaboom')
+  })
+
+  it('a list reaches its reader whole, and may become something else', async () => {
+    const sum = (raw: unknown) => ok((raw as number[]).reduce((total, n) => total + n, 0))
+
+    expect(await registryOf([ids], { ids: sum }).invoke('run', { ids: [1, 2, 3] })).toStrictEqual(ok({ ids: 6 }))
+  })
+
+  it('an arg left out is read as its default, and not at all when it has none', async () => {
+    const { raws, reader } = recorder()
+    const registry = registryOf([color, note], { color: reader, note: reader })
+
+    expect(await registry.invoke('run', {})).toStrictEqual(ok({ color: 'red' }))
+    expect(raws).toEqual(['red'])
+  })
+
+  it('an arg left out is not read when every object inherits its name', async () => {
+    const { raws, reader } = recorder()
+    const registry = registryOf([{ ...note, name: 'toString' }], { toString: reader })
+
+    expect((await registry.invoke('run', {})).kind).toBe('ok')
+    expect(raws).toEqual([])
+  })
+
+  it('args that do not fit their parameters never reach a reader', async () => {
+    const { raws, reader } = recorder()
+
+    expect(await registryOf([at], { at: reader }).invoke('run', { at: 5 })).toEqual(failed('at: expected a string'))
+    expect(raws).toEqual([])
+  })
+
+  it('a reader for a name that is no parameter is refused when the command is registered', () => {
+    expect(() => registryOf([at], { ta: location })).toThrow('readers of run: ta: not a parameter')
+  })
+
+  it('bind() gives each command its own readers, and refuses an undescribed command (checked by tsc)', async () => {
+    const commands = {
+      go: { description: 'Go there', parameters: [at] },
+      show: { description: 'Show it', parameters: [at] },
+    } satisfies Commands
+    const registry = new Registry()
+    registry.register(bind(commands, { go: echo, show: echo }, { go: { at: location } }))
+
+    expect(await registry.invoke('go', { at: '10:4' })).toStrictEqual(ok({ at: { line: 10, col: 4 } }))
+    expect(await registry.invoke('show', { at: '10:4' })).toStrictEqual(ok({ at: '10:4' }))
+
+    // @ts-expect-error readers for a command that is not described
+    bind(commands, { go: echo, show: echo }, { sideways: { at: location } })
+  })
+
+  it('a forwarder sends the arg as given, and the owning registry reads it once', async () => {
+    const { raws, reader } = recorder()
+    const commands = { run: { description: 'Run it', parameters: [at] } } satisfies Commands
+    const owner = registryOf([at], { at: reader })
+    const sent: Args[] = []
+    const page = new Registry()
+    page.register(
+      forward(commands, (name, args) => {
+        sent.push(args)
+        return owner.invoke(name, args)
+      }),
+    )
+
+    expect(await page.invoke('run', { at: '10:4' })).toStrictEqual(ok({ at: '10:4' }))
+    expect(sent).toStrictEqual([{ at: '10:4' }])
+    expect(raws).toEqual(['10:4'])
+  })
+
+  it('a handler with no readers still starts before invoke returns', async () => {
+    const started: string[] = []
+    const registry = new Registry()
+    registry.register({
+      ...trivial('now'),
+      handler: () => {
+        started.push('now')
+        return ok()
+      },
+    })
+
+    const outcome = registry.invoke('now', {})
+
+    expect(started).toEqual(['now'])
+    expect(await outcome).toEqual(ok())
   })
 })
 

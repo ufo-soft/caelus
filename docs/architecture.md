@@ -23,6 +23,7 @@ classDiagram
         +string name
         +Command command
         +handler(Args) Outcome | Promise~Outcome~
+        +Readers readers?
     }
 
     class Command {

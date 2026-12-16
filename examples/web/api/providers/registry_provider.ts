@@ -1,8 +1,13 @@
 import type { ApplicationService } from '@adonisjs/core/types'
-import { Registry, bind, ok } from '@ufo-soft/caelus'
+import { Registry, bind, failed, ok } from '@ufo-soft/caelus'
 
 import CounterService from '#services/counter_service'
 import { commands } from '../registry/descriptions.js'
+
+// What an amount has to be beyond its type. The registry runs these before a handler.
+const positive = (raw: unknown) => ((raw as number) > 0 ? ok(raw) : failed('expected more than zero'))
+const allPositive = (raw: unknown) =>
+  (raw as number[]).every((amount) => amount > 0) ? ok(raw) : failed('expected each to be more than zero')
 
 /**
  * Stands up the command registry: one per process, shared by every request. Handlers call
@@ -19,12 +24,16 @@ export default class RegistryProvider {
       // whichever surface they came from. So a handler reads its args as the description declares them.
       const registry = new Registry()
       registry.register(
-        bind(commands, {
-          increment: async ({ by }) => ok(await counter.adjust(by as number)),
-          decrement: async ({ by }) => ok(await counter.adjust(-(by as number))),
-          reset: async () => ok(await counter.reset()),
-          step: async ({ amounts, direction }) => ok(await counter.step(amounts as number[], direction as 'up' | 'down')),
-        }),
+        bind(
+          commands,
+          {
+            increment: async ({ by }) => ok(await counter.adjust(by as number)),
+            decrement: async ({ by }) => ok(await counter.adjust(-(by as number))),
+            reset: async () => ok(await counter.reset()),
+            step: async ({ amounts, direction }) => ok(await counter.step(amounts as number[], direction as 'up' | 'down')),
+          },
+          { increment: { by: positive }, decrement: { by: positive }, step: { amounts: allPositive } },
+        ),
       )
       return registry
     })

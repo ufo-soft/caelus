@@ -1,5 +1,5 @@
 // One process: the counter, the registry, and both surfaces all live in the page.
-import { FAILED, OK, Registry, bind, ok, validate } from '@ufo-soft/caelus'
+import { FAILED, OK, Registry, bind, failed, ok, validate } from '@ufo-soft/caelus'
 import type { Registration } from '@ufo-soft/caelus'
 import { keybindings } from '@ufo-soft/caelus/keybindings'
 
@@ -30,6 +30,11 @@ const step = (amounts: readonly number[], direction: string) => {
   return ok((count += direction === 'down' ? -total : total))
 }
 
+// What an amount has to be beyond its type. The registry runs these before a handler.
+const positive = (raw: unknown) => ((raw as number) > 0 ? ok(raw) : failed('expected more than zero'))
+const allPositive = (raw: unknown) =>
+  (raw as number[]).every((amount) => amount > 0) ? ok(raw) : failed('expected each to be more than zero')
+
 // The page reacts inside the handler, so every surface that invokes it is covered.
 const reacting = (registration: Registration): Registration => ({
   ...registration,
@@ -44,12 +49,16 @@ const reacting = (registration: Registration): Registration => ({
 const registry = new Registry()
 
 registry.register(
-  bind(commands, {
-    increment: ({ by }) => adjust(by as number),
-    decrement: ({ by }) => adjust(-(by as number)),
-    reset: () => ok((count = 0)),
-    step: ({ amounts, direction }) => step(amounts as number[], direction as string),
-  }).map(reacting),
+  bind(
+    commands,
+    {
+      increment: ({ by }) => adjust(by as number),
+      decrement: ({ by }) => adjust(-(by as number)),
+      reset: () => ok((count = 0)),
+      step: ({ amounts, direction }) => step(amounts as number[], direction as string),
+    },
+    { increment: { by: positive }, decrement: { by: positive }, step: { amounts: allPositive } },
+  ).map(reacting),
 )
 
 registry.register({

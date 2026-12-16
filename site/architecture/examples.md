@@ -12,6 +12,9 @@ keymap binds `alt+shift+up` to `increment` with `{ by: 10 }`, and its user keyma
 The registry checks args and fills in defaults on every surface, so the handlers read their args as
 declared. A button passes no args, so each page's `step` button always fails: `amounts` is required.
 
+Every amount has to be more than zero. [Readers](../guide/commands.md#readers) check that before the
+handlers run.
+
 ## Browser
 
 [`examples/browser`](https://github.com/ufo-soft/caelus/tree/main/examples/browser): one process.
@@ -27,6 +30,9 @@ flowchart LR
 The handlers are bound to shared descriptions with `bind`. The buttons are built from
 `registry.all()`, and a textarea on the page is the keymap source, so editing it and reloading
 changes the chords. A `clearLog` command with a local handler sits beside the counter commands.
+
+The page writes its log from inside the handlers. A chord whose args a reader refuses never reaches
+one, so pressing it logs nothing.
 
 ## Desktop
 
@@ -69,7 +75,8 @@ flowchart LR
 
 - The page forwards into a REST client: each command's `send` makes the matching REST call, with
   the args as the request body. The API validates the body itself, and a refused one comes back as
-  a failed outcome. The page never uses the invoke route.
+  a failed outcome. The REST routes do not go through the registry, so the API's validators repeat
+  the rule about amounts. The page never uses the invoke route.
 - The `counter` CLI is a standalone binary. Its forwarders post the name and args to the API's
   invoke route. `counter --mcp` serves the same forwarders as an MCP server over stdio.
 - The API also serves its registry as an MCP server over streamable HTTP.

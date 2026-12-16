@@ -145,20 +145,50 @@ function plainCopy(value: unknown): unknown {
 
 export type Handler = (args: Args) => Outcome | Promise<Outcome>
 
+/** An app's check of what one arg means: the value the handler receives in its place, or why it is wrong. */
+export type Reader<T = unknown> = (raw: unknown) => Outcome<T> | Promise<Outcome<T>>
+
+/** Readers by the name of the parameter each one reads. */
+export type Readers = Readonly<Record<string, Reader>>
+
 export interface Registration {
   readonly name: string
   readonly command: Command
   readonly handler: Handler
+  readonly readers?: Readers
+}
+
+/** The args, with each one that has a reader replaced by what its reader returned. An arg left out is not
+ *  read. Stops at the first failure. */
+async function readArgs(readers: Readers, args: Args): Promise<Outcome<Args>> {
+  let read = args
+  for (const [name, reader] of Object.entries(readers)) {
+    if (!Object.hasOwn(args, name)) continue
+    const outcome = await reader(args[name])
+    if (outcome.kind === FAILED) return failed(`${name}: ${outcome.reason}`)
+    read = { ...read, [name]: outcome.data }
+  }
+  return ok(read)
 }
 
 /** One handler per described key, none optional. Descriptions typed as a plain Commands (`string` keys)
  *  can't be checked, so they're rejected outright: declare them with `satisfies Commands` instead. */
 export type Handlers<C extends Commands> = string extends keyof C ? never : { [K in keyof C]-?: Handler }
 
-/** Registrations from shared descriptions and one handler per key. A described command without a
- *  handler fails to compile; a handler written inline for an undescribed command does too. */
-export function bind<C extends Commands>(commands: C, handlers: Handlers<C>): Registration[] {
-  return Object.entries(commands).map(([name, command]) => ({ name, command, handler: handlers[name] }))
+/** Registrations from shared descriptions, one handler per key, and readers for the commands that have
+ *  them. A described command without a handler fails to compile; a handler written inline for an
+ *  undescribed command does too. */
+export function bind<C extends Commands>(
+  commands: C,
+  handlers: Handlers<C>,
+  readers: { readonly [K in keyof C]?: Readers } = {},
+): Registration[] {
+  return Object.entries(commands).map(([name, command]) => ({
+    name,
+    command,
+    handler: handlers[name],
+    readers: readers[name],
+  }))
 }
 
 /** Carries an invoke to a registry in another process. The app supplies it: fetch, a socket, IPC. */
@@ -174,7 +204,11 @@ export class Registry {
   readonly #registrations = new Map<string, Registration>()
 
   register(registrations: Registration | readonly Registration[]): void {
-    for (const r of [registrations].flat()) this.#registrations.set(r.name, r)
+    for (const r of [registrations].flat()) {
+      const [stranger] = strangers(r.command.parameters, r.readers ?? {})
+      if (stranger) throw new Error(`readers of ${r.name}: ${stranger}`)
+      this.#registrations.set(r.name, r)
+    }
   }
 
   retrieve(name: string): Registration | undefined {
@@ -186,13 +220,15 @@ export class Registry {
   }
 
   /** Always a promise, so a handler and a remote registry look the same to the caller. The args are
-   *  checked with validate first: ones that don't fit are a failed outcome and the handler doesn't run.
-   *  The handler runs synchronously up to its first await. */
+   *  checked with validate, then read by the registration's readers: a failure in either is the outcome
+   *  and the handler doesn't run. With no readers, the handler runs synchronously up to its first await. */
   async invoke(name: string, args: Args): Promise<Outcome> {
     const registration = this.#registrations.get(name)
     if (!registration) return failed(`no command named ${name}`)
     const checked = validate(registration.command.parameters, args)
     if (checked.kind === FAILED) return checked
-    return registration.handler(checked.data)
+    if (!registration.readers) return registration.handler(checked.data)
+    const read = await readArgs(registration.readers, checked.data)
+    return read.kind === FAILED ? read : registration.handler(read.data)
   }
 }
