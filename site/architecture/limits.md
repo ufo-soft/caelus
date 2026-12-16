@@ -19,9 +19,9 @@ What Caelus does not do, as of this version.
   awaiting the first, the second can run before it.
 - A `json` parameter is any JSON value. Its structure is not described to an MCP host or in the
   CLI's help, and no surface checks that structure. The CLI checks only that the text parses.
-- Some of what code passes in a `json` arg is dropped, and nothing reports it: an object key that holds
-  `undefined`, is a symbol, or is not enumerable, a property set on a list, and the methods, getters,
-  and private fields of a class instance. See [JSON args](../guide/commands.md#json-args).
+- A `json` arg can lose part of what code passes, and nothing reports it. An object loses a key that
+  holds `undefined`. A list loses a property set on it. A class instance loses its methods, getters,
+  and private fields. [JSON args](../guide/commands.md#json-args) has the full list.
 - A `json` arg that is nested too deeply is refused. The limit depends on the JavaScript engine and on
   how much of its stack is in use. It is about 1,700 nested objects in Node 22.
 - An outcome is a single value. There is no streaming or progress reporting.

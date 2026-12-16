@@ -64,21 +64,29 @@ outcome and invokes nothing.
 
 ### JSON args
 
-A `json` arg is made of objects, lists, strings, finite numbers, booleans, and `null`. Code in the
-app's own process, such as a button, can pass other values, alone or nested inside one of these. For
-a `json` parameter named `details`:
+A `json` arg is made of plain objects, lists, strings, finite numbers, booleans, and `null`. Code in
+the app's own process, such as a button, can pass other values, alone or nested inside one of these.
 
-| `details` holds | What happens |
+These fail. For a `json` parameter named `details`, the reason is `details: expected plain data`:
+
+- A function, a symbol, a `BigInt`, `NaN`, or an infinity.
+- A built-in object: a `Date`, `Map`, `Set`, `RegExp`, `Error`, `File`, `Blob`, or typed array, among
+  others. An object or class instance that sets `Symbol.toStringTag` counts as one.
+- `undefined` in a list, or a list with a hole.
+- An object that contains itself, or a value nested [too deeply](../architecture/limits.md#commands).
+- An object with a getter that throws.
+
+These are accepted with something left out, and nothing reports it:
+
+| `details` holds | The handler receives |
 |---|---|
-| A function, a `Date`, a `Map`, a `Set`, or a `BigInt` | Fails with `details: expected plain data` |
-| `NaN` or `Infinity` | Fails with the same reason |
-| `undefined` in a list, or a list with a hole | Fails with the same reason |
-| An object that contains itself | Fails with the same reason |
-| An object or class instance that sets `Symbol.toStringTag` | Fails with the same reason |
-| `undefined` in an object | The key is dropped, and nothing reports it |
-| An object key that is a symbol or not enumerable | The key is dropped, and nothing reports it |
-| A list with a property of its own, such as `rows.total` | The property is dropped, and nothing reports it |
-| A class instance | Arrives as a plain object of its own fields, and nothing reports what is left behind |
+| An object key that holds `undefined` | The object without the key |
+| An object key that is a symbol or not enumerable | The object without the key |
+| A property set on a list, such as `rows.total` | The list without the property |
+| A class instance | A plain object of its own public fields |
+
+The CLI parses JSON text and an MCP host sends JSON, so little of this can come from them. A number
+too large for JavaScript can: `1e999` is read as `Infinity`, and fails.
 
 A dropped key can hide a mistake. With `{ width: options.width }`, a `width` that was never set
 reaches the handler as an object with no `width`. The check does not know which keys a `json` arg
@@ -109,9 +117,12 @@ A class's `toJSON` method is not called, where `JSON.stringify` would call it. T
 returns, call it and pass the result.
 
 To pass a date, pass a string and give the parameter a reader that returns a `Date`. The same
-command then takes a date from the CLI and from an MCP host.
+command then takes a date from the CLI and from an MCP host. To pass a file from a page, read it first
+and pass its text.
 
-A `default` is held to the same rules, except that `register` throws where an arg would fail.
+A `default` is held to the same rules, except that `register` throws where an arg would fail. Write it
+as plain data. The CLI's help and an MCP host show what its `toJSON` returns, and the handler does not
+receive that.
 
 ## Outcomes
 

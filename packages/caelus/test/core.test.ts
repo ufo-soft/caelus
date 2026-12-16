@@ -592,22 +592,33 @@ describe('validate', () => {
   })
 
   it('json takes any value, null included', () => {
-    for (const value of [{ w: 390 }, [1, null], 'text', 0, false, null]) {
+    const nested = { ratio: -1.5, large: 1e300, gone: null, off: false, blank: '', rows: [], more: {} }
+
+    for (const value of [{ w: 390 }, [1, null], 'text', 0, false, null, nested, [nested]]) {
       expect(validate([meta], { meta: value })).toStrictEqual(ok({ meta: value }))
     }
   })
 
-  it('a json value that cannot be copied, such as one holding a function, is a problem', () => {
-    expect(validate([meta], { meta: () => 1 })).toEqual(failed('meta: expected plain data'))
-    expect(validate([meta], { meta: { on: { click: () => 1 } } })).toEqual(failed('meta: expected plain data'))
-  })
-
   it('a json value that JSON has no form for is a problem, at any depth', () => {
+    class Tagged {
+      a = 1
+      get [Symbol.toStringTag]() {
+        return 'Tagged'
+      }
+    }
     const circular: Record<string, unknown> = {}
     circular.self = circular
-    const foreign = [1n, NaN, Infinity, new Date(0), new Map([['a', 1]]), new Set([1]), /a/, new Error('e'), circular]
+    const unreadable = {
+      get a(): never {
+        throw new Error('read')
+      },
+    }
+    const primitives = [() => 1, Symbol('s'), 1n, NaN, Infinity, -Infinity]
+    const builtIns = [new Date(0), new Map([['a', 1]]), new Set([1]), /a/, new Error('e'), new Uint8Array(1)]
+    const files = [new Blob(['a']), new File(['a'], 'a.txt')]
+    const objects = [new Number(1), new Tagged(), { a: 1, [Symbol.toStringTag]: 'Tagged' }, circular, unreadable]
 
-    for (const value of foreign) {
+    for (const value of [...primitives, ...builtIns, ...files, ...objects]) {
       for (const holder of [value, { at: value }, [value], { rows: [{ at: value }] }]) {
         expect(validate([meta], { meta: holder })).toEqual(failed('meta: expected plain data'))
       }
