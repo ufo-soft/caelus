@@ -47,9 +47,7 @@ An arg that is left out takes its parameter's default. With `{ text: 'a' }`, the
 `null` is a value, not a left-out arg. It takes no default, and only a `json` parameter accepts it.
 
 The handler receives a copy of the args. A handler that changes one changes nothing the caller
-passed, a keymap holds, or a description declares. A `json` arg is therefore plain data. One that
-cannot be copied, such as one holding a function, fails with `details: expected plain data`, and a
-class instance arrives as a plain object without its methods.
+passed, a keymap holds, or a description declares.
 
 The args are typed as `Readonly<Record<string, unknown>>`. The types do not
 record the check, so a handler casts what it reads.
@@ -63,6 +61,31 @@ check before they invoke, with their own messages.
 
 `validate(parameters, args)` is the same check as a function. It returns the checked args as an
 outcome and invokes nothing.
+
+### JSON args
+
+A `json` arg is made of objects, lists, strings, finite numbers, booleans, and `null`, at any depth.
+Code in the app's own process, such as a button, can pass other values inside one. For a `json`
+parameter named `details`:
+
+| `details` holds | What happens |
+|---|---|
+| A function, a `Date`, a `Map`, a `Set`, or a `BigInt` | Fails with `details: expected plain data` |
+| `NaN` or `Infinity` | Fails with the same reason |
+| `undefined` in a list, or a list with a hole | Fails with the same reason |
+| An object that contains itself | Fails with the same reason |
+| `undefined` in an object | The key is dropped, and nothing reports it |
+| A list with a property of its own, such as `rows.total` | The property is dropped, and nothing reports it |
+| A class instance | Arrives as a plain object of its own fields, without its methods |
+
+A dropped key can hide a mistake. With `{ width: options.width }`, a `width` that was never set
+reaches the handler as an object with no `width`. The check does not know which keys a `json` arg
+needs, so a handler or a [reader](#readers) that needs `width` checks for it.
+
+To pass a date, pass a string and give the parameter a reader that returns a `Date`. The same
+command then takes a date from the CLI and from an MCP host.
+
+A `default` is held to the same rules, except that `register` throws where an arg would fail.
 
 ## Outcomes
 

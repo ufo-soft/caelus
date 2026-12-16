@@ -1,8 +1,8 @@
 import { failed, ok } from './outcome.js'
 import type { Outcome } from './outcome.js'
 
-/** How a value travels. `json` is plain data of any shape: any JSON value, and nothing that can't be
- *  copied, such as a function. */
+/** How a value travels. `json` is plain data of any shape: any JSON value, and nothing that JSON has no
+ *  form for, such as a function or a `Date`. */
 export type ParameterType = 'string' | 'integer' | 'boolean' | 'json'
 
 /** One declared input of a command, as the surfaces read it. Required unless `optional` or `default`
@@ -115,10 +115,12 @@ const takesList = (p: Parameter): boolean => Boolean(p.array) && p.type !== 'boo
  *  problemOf refuses it. */
 const UNCOPYABLE = Symbol('uncopyable')
 
-/** A value copied the way its parameter's type needs, before it is checked. A json value is cloned, and the
- *  clone is its check. A list of any other type is spread: its members can't be changed once they pass, and
- *  a hole becomes undefined, which fits no type. Any other value is handed over unread. */
+/** A value copied the way its parameter's type needs, before it is checked. Making the copy of a json value is
+ *  its check. A list of any other type is spread: its members can't be changed once they pass, and a hole
+ *  becomes undefined, which fits no type. Any other value is handed over unread. */
 function copyOf(p: Parameter, value: unknown): unknown {
+  // left out, so there is nothing to copy: problemOf says whether that is a problem
+  if (value === undefined) return undefined
   if (p.type === 'json') return plainCopy(value)
   return takesList(p) && Array.isArray(value) ? [...value] : value
 }
@@ -126,8 +128,20 @@ function copyOf(p: Parameter, value: unknown): unknown {
 /** A deep copy of plain data, or UNCOPYABLE for what can't be copied, such as a function. */
 function plainCopy(value: unknown): unknown {
   try {
-    return structuredClone(value)
+    return jsonCopy(value)
   } catch {
+    // not JSON, a getter that throws, or an object that contains itself and overflows the stack
     return UNCOPYABLE
   }
+}
+
+/** A deep copy of a JSON value, which throws on anything JSON has no form for. A key that holds undefined is
+ *  left out, as an arg is; in a list that would move the members after it, so there it throws. */
+function jsonCopy(value: unknown): unknown {
+  if (value === null || typeof value === 'string' || typeof value === 'boolean' || Number.isFinite(value)) return value
+  if (Array.isArray(value)) return Array.from(value, jsonCopy)
+  // the tag, not the prototype: a plain object from another frame or window has a different Object.prototype
+  if (Object.prototype.toString.call(value) !== '[object Object]') throw new TypeError('not JSON')
+  const entries = Object.entries(value as object).filter(([, member]) => member !== undefined)
+  return Object.fromEntries(entries.map(([key, member]) => [key, jsonCopy(member)]))
 }

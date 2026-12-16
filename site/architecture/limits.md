@@ -19,6 +19,8 @@ What Caelus does not do, as of this version.
   awaiting the first, the second can run before it.
 - A `json` parameter is any JSON value. Its structure is not described to an MCP host or in the
   CLI's help, and no surface checks that structure. The CLI checks only that the text parses.
+- A key that holds `undefined` inside a `json` arg is dropped, and nothing reports it. See
+  [JSON args](../guide/commands.md#json-args).
 - An outcome is a single value. There is no streaming or progress reporting.
 
 ## Keybindings
