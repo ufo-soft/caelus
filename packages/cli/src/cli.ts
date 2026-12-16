@@ -1,15 +1,24 @@
+import { text as textOf } from 'node:stream/consumers'
+
 import { Command, CommanderError, InvalidArgumentError, Option } from 'commander'
 
 import { FAILED, render } from '@ufo-soft/caelus'
 import type { Args, Parameter, ParameterType, Registration, Registry } from '@ufo-soft/caelus'
 
-/** Where the CLI writes. Defaults to the process streams; tests hand in collectors. */
+/** Where the CLI writes and reads. Defaults to the process streams; tests hand in their own. */
 export interface Io {
   out(text: string): void
   err(text: string): void
+  /** All of stdin, read when an option is given as `-`. Without it, a `-` is a value like any other. */
+  in?(): Promise<string>
 }
 
-const stdio: Io = { out: (text) => process.stdout.write(text), err: (text) => process.stderr.write(text) }
+const stdio: Io = {
+  out: (text) => process.stdout.write(text),
+  err: (text) => process.stderr.write(text),
+  // as a stream: readFileSync(0) fails with EAGAIN on a pipe that is slow or large
+  in: () => textOf(process.stdin),
+}
 
 /** What commander hands an action: values keyed by camelCased option name, not by parameter name. */
 export type OptionValues = Record<string, unknown>
@@ -18,8 +27,9 @@ export type OptionValues = Record<string, unknown>
  *  all derived. Resolves to the exit code; the caller decides whether to exit the process. */
 export async function cli(registry: Registry, argv: readonly string[], name: string, io: Io = stdio): Promise<number> {
   const root = new Command(name).exitOverride().configureOutput({ writeOut: io.out, writeErr: io.err })
-  for (const registration of registry.all()) subcommand(root, registration, registry, io)
   try {
+    const piped = await pipedInto(root, argv, io)
+    for (const registration of registry.all()) subcommand(root, registration, registry, io, piped)
     await root.parseAsync(argv, { from: 'user' })
     return 0
   } catch (e) {
@@ -28,16 +38,32 @@ export async function cli(registry: Registry, argv: readonly string[], name: str
   }
 }
 
+/** The text of stdin when an option is given as `-`, without the final newline that echo and editors add. Read
+ *  before the parse, because commander does not wait for an option's parser. */
+async function pipedInto(root: Command, argv: readonly string[], io: Io): Promise<string | undefined> {
+  const dashes = argv.filter((arg) => /^(--[^=]+=)?-$/.test(arg))
+  if (!io.in || dashes.length === 0) return undefined
+  if (dashes.length > 1) return root.error('error: only one option can read stdin')
+  return (await io.in()).replace(/\r?\n$/, '')
+}
+
+/** The option with `-` standing for the piped text. A flag takes no value, so it has no parser to change. */
+function readingStdin(option: Option, piped: string): Option {
+  const parse = option.parseArg
+  return parse ? option.argParser((raw, previous) => parse(raw === '-' ? piped : raw, previous)) : option
+}
+
 // root.command() rather than addCommand(): only the former copies exitOverride and output config to the child
 function subcommand(
   root: Command,
   { name, command: { description, parameters } }: Registration,
   registry: Registry,
   io: Io,
+  piped?: string,
 ): void {
   const options = parameters.map(optionOf)
   const sub = root.command(name).description(description)
-  for (const option of options) sub.addOption(option)
+  for (const option of options) sub.addOption(piped === undefined ? option : readingStdin(option, piped))
   sub.action(async (opts: OptionValues) => {
     const outcome = await registry.invoke(name, argsOf(options, opts))
     if (outcome.kind === FAILED) return sub.error(outcome.reason)
@@ -57,8 +83,7 @@ export function optionOf(parameter: Parameter): Option {
   if (type === 'boolean') return new Option(`--${name}`, description).default(false)
   const option = new Option(`--${name} <value${parameter.array ? '...' : ''}>`, description)
   if (type === 'string' && parameter.enum) option.choices(parameter.enum)
-  const parse = parserOf(parameter)
-  if (parse) option.argParser(parse)
+  else option.argParser(parserOf(parameter))
   if (parameter.default !== undefined) return option.default(parameter.default)
   return parameter.optional ? option : option.makeOptionMandatory()
 }
@@ -79,11 +104,10 @@ type Parse = (raw: string, previous: unknown) => unknown
 
 const PARSE: Partial<Record<ParameterType, (raw: string) => unknown>> = { integer, json }
 
-/** What turns one raw token into the parameter's value; nothing for text, which is already its value. */
-function parserOf({ type, array, default: fallback }: Parameter): Parse | undefined {
-  const one = PARSE[type]
-  if (!one || !array) return one
-  return (raw, previous) => [...collected(previous, fallback), one(raw)]
+/** What turns one raw token into the parameter's value. Text is already its value. */
+function parserOf({ type, array, default: fallback }: Parameter): Parse {
+  const one = PARSE[type] ?? ((raw: string) => raw)
+  return array ? (raw, previous) => [...collected(previous, fallback), one(raw)] : one
 }
 
 /** The values a list option has taken so far. A custom parser replaces commander's own collecting, and

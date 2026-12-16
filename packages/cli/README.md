@@ -27,7 +27,8 @@ $ todo --help
   option or by repeating it.
 - A `boolean` parameter is a `--name` flag, false when absent. With `default: true` it is
   `--no-name`, true when absent.
+- An option given as `-` takes its value from stdin: `todo add --text - < todo.txt`.
 - An `ok` outcome prints its data, if any: a string as-is, anything else as JSON.
 - A `failed` outcome prints its reason to stderr and exits non-zero.
 
-Output goes to `process.stdout` and `process.stderr` unless an `Io` is passed as the fourth argument.
+The CLI uses the process's stdin, stdout and stderr unless an `Io` is passed as the fourth argument.

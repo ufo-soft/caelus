@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest'
+import { Readable } from 'node:stream'
+import { describe, expect, it, vi } from 'vitest'
 import { InvalidArgumentError } from 'commander'
 
 import { Registry, failed, ok } from '@ufo-soft/caelus'
@@ -77,7 +78,7 @@ describe('optionOf', () => {
     expect(option.flags).toBe('--text <value>')
     expect(option.description).toBe('What to add')
     expect(option.mandatory).toBe(true)
-    expect(option.parseArg).toBeUndefined()
+    expect(option.parseArg!('milk', undefined)).toBe('milk')
   })
 
   it('an integer parameter is mandatory and parses its value', () => {
@@ -410,5 +411,85 @@ describe('cli', () => {
 
     await expect(cli(registry, ['add', '--text', 'milk', '--count', '2'], 'app', io())).rejects.toThrow('no-cache')
     expect(received).toEqual([])
+  })
+
+  describe('an option given as -', () => {
+    /** Runs `make` with the options, and this text on stdin. */
+    async function piped(stdin: string, ...options: string[]) {
+      const received: Args[] = []
+      const read = vi.fn(() => Promise.resolve(stdin))
+      const t = { ...io(), in: read }
+      const code = await cli(registryOf(received), ['make', ...options], 'app', t)
+      return { code, received, errors: t.errors(), reads: read.mock.calls.length }
+    }
+
+    it('takes its value from stdin: text as it is, and JSON parsed', async () => {
+      expect((await piped('a long remark', '--note', '-')).received).toEqual([{ color: 'red', note: 'a long remark' }])
+      expect((await piped('a long remark', '--note=-')).received).toEqual([{ color: 'red', note: 'a long remark' }])
+      expect((await piped('{"w":390}\n', '--meta', '-')).received).toEqual([{ color: 'red', meta: { w: 390 } }])
+    })
+
+    it('loses one final newline, which echo and editors add, and keeps every other', async () => {
+      expect((await piped('milk\n', '--note', '-')).received).toMatchObject([{ note: 'milk' }])
+      expect((await piped('milk\r\n', '--note', '-')).received).toMatchObject([{ note: 'milk' }])
+      expect((await piped('\ntwo\nlines\n\n', '--note', '-')).received).toMatchObject([{ note: '\ntwo\nlines\n' }])
+    })
+
+    it('may be an integer, a choice, or one member of a list', async () => {
+      expect((await piped('green\n', '--color', '-')).received).toEqual([{ color: 'green' }])
+      expect((await piped('2\n', '--ids', '1', '-', '3')).received).toEqual([{ color: 'red', ids: [1, 2, 3] }])
+    })
+
+    it('never reads the text as options', async () => {
+      expect((await piped('--color=green', '--tags', 'a', '-')).received).toEqual([
+        { color: 'red', tags: ['a', '--color=green'] },
+      ])
+    })
+
+    it('is a usage error when the text does not fit, and the error does not repeat the text', async () => {
+      const { code, received, errors } = await piped('secret', '--meta', '-')
+
+      expect(code).toBe(1)
+      expect(received).toEqual([])
+      expect(errors).toContain('expected JSON')
+      expect(errors).not.toContain('secret')
+    })
+
+    it('is a usage error when there are two, since there is one stdin', async () => {
+      const { code, received, errors, reads } = await piped('x', '--note', '-', '--meta=-')
+
+      expect(code).toBe(1)
+      expect(received).toEqual([])
+      expect(errors).toBe('error: only one option can read stdin\n')
+      expect(reads).toBe(0)
+    })
+
+    it('is what makes the CLI read stdin: otherwise it is left alone', async () => {
+      const { received, reads } = await piped('x', '--note', 'a - b', '--meta', '"-"')
+
+      expect(received).toEqual([{ color: 'red', note: 'a - b', meta: '-' }])
+      expect(reads).toBe(0)
+    })
+
+    it('is a plain value when the Io has no stdin to read', async () => {
+      const received: Args[] = []
+      const t = io()
+
+      expect(await cli(registryOf(received), ['make', '--note', '-'], 'app', t)).toBe(0)
+      expect(received).toEqual([{ color: 'red', note: '-' }])
+      expect(await cli(registryOf(), ['make', '--meta', '-'], 'app', t)).toBe(1)
+      expect(t.errors()).toContain('expected JSON')
+    })
+
+    it('reads all of the process stdin by default, however many parts it arrives in', async () => {
+      const received: Args[] = []
+      const stdin = Readable.from([Buffer.from('two '), Buffer.from('parts\n')])
+      const spy = vi.spyOn(process, 'stdin', 'get').mockReturnValue(stdin as typeof process.stdin)
+
+      const code = await cli(registryOf(received), ['make', '--note', '-'], 'app').finally(() => spy.mockRestore())
+
+      expect(code).toBe(0)
+      expect(received).toEqual([{ color: 'red', note: 'two parts' }])
+    })
   })
 })

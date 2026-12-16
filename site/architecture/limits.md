@@ -54,7 +54,9 @@ What Caelus does not do, as of this version.
 - On the CLI, a list member that starts with a dash and a letter is read as an option: `--tags a -b`
   is a usage error. Give that member with its own option and an equals sign, `--tags a --tags=-b`.
   A negative number is not affected. MCP takes such a member as it is.
-- A `json` value on the CLI is inline text. It cannot be read from a file or from stdin.
+- The CLI opens no files. A value is inline text, or comes from [stdin](../guide/cli.md#values-from-stdin)
+  when the option is given as `-`. Only one option in a call can read stdin, and a plain `-` cannot be
+  passed as text.
 - The CLI cannot pass `null` as a `json` value: `--details null` reaches the handler as an empty
   string. MCP passes `null` as it is.
 - A parameter whose name starts with `no-` cannot be a CLI option, whatever its type: the CLI reads
