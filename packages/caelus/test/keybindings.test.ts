@@ -119,6 +119,10 @@ describe('chordOf', () => {
     expect(chordOf(ev('Meta', 'MetaLeft', { meta: true }))).toBe('')
   })
 
+  it('returns empty for a keydown event that has no key', () => {
+    expect(chordOf(new Event('keydown') as KeyboardEvent)).toBe('')
+  })
+
   it('names non-printable keys from event.key', () => {
     expect(chordOf(ev('Enter', 'Enter'))).toBe('enter')
     expect(chordOf(ev('ArrowUp', 'ArrowUp', { ctrl: true }))).toBe('ctrl+arrowup')

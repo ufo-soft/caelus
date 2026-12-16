@@ -110,8 +110,10 @@ export function canonical(input: string): string {
 
 const isModifier = (s: string): s is Modifier => (MODIFIERS as readonly string[]).includes(s)
 
-/** KeyboardEvent -> canonical chord string, or '' when the key is itself a modifier. */
+/** KeyboardEvent -> canonical chord string, or '' when the key is itself a modifier or the event has none. */
 export function chordOf(e: KeyboardEvent): string {
+  // any script can dispatch a keydown that is not a KeyboardEvent, so the type is no guarantee
+  if (typeof e.key !== 'string') return ''
   if (['Shift', 'Control', 'Alt', 'Meta'].includes(e.key)) return ''
   return chord(
     MODIFIERS.filter((m) => e[EVENT_FLAG[m]]),
