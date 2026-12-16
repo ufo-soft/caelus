@@ -158,7 +158,7 @@ For pure logic, red, green, refactor:
 2. **Green.** Write the simplest code that passes. Don't generalize ahead of a test that demands it.
 3. **Refactor.** Apply the rules above with green as the safety net.
 
-Edge functions (`attach`, a file reader) get a fake for the platform object and a test that the pure part was called correctly. Tests live in `test/`, one file per module, using Vitest. Fakes are small helpers in the test file (`ev()`, `registryOf()`, `target()`), not fixtures or mocking frameworks.
+Edge functions (`attach`, a file reader) get a fake for the platform object and a test that the pure part was called correctly. Tests live in `test/`, one file per entry point, using Vitest. Fakes are small helpers in the test file (`ev()`, `registryOf()`, `target()`), not fixtures or mocking frameworks.
 
 ---
 

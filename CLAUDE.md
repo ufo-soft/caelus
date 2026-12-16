@@ -43,7 +43,7 @@ bar stays high. It is not hostility, and it is not a signal to give in.
 ```
 packages/caelus/     @ufo-soft/caelus
   src/core.ts          Registry, Registration, Command, Handler, bind, forward. The narrow waist, and the package's
-                       entry point: it exports the public names of the three files below.
+                       main entry point: it exports the public names of the three files below.
   src/outcome.ts       Outcome, ok, failed, render. Imports nothing.
   src/parameters.ts    Parameter, Args, validate. What a command takes, and the check of what it was given.
   src/readers.ts       Reader, Readers, readArgs. An app's own checks, run after validate.
