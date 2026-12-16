@@ -110,7 +110,11 @@ does.
 A list reaches its reader whole. An arg that is left out is read as its parameter's default. With no
 default it is not read, and the handler receives nothing for it.
 
-`register` throws when a reader's name is not one of the command's parameters.
+`register` throws when a reader's name is not one of the command's parameters, and registers nothing
+from that call.
+
+A registration rebuilt from its `name`, `command`, and `handler` has no readers. Spread it to keep
+them.
 
 ### Composing readers
 
@@ -184,7 +188,8 @@ Then pair them with handlers using `bind`:
 <<< @/snippets/bind.ts#bind
 
 `bind` returns one registration per description. A description without a handler fails to compile,
-and so does a handler written inline for a name that has no description.
+and so do a handler or readers written inline for a name that has no description. Readers built
+elsewhere for such a name are ignored.
 
 The check needs the exact keys. An object annotated as `Commands` has plain `string` keys, and `bind`
 rejects it. `satisfies Commands` checks the shape and keeps the keys.

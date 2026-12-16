@@ -349,6 +349,22 @@ describe('readers', () => {
     expect(() => registryOf([at], { ta: location })).toThrow('readers of run: ta: not a parameter')
   })
 
+  it('a list with a refused registration in it registers none of them', () => {
+    const registry = new Registry()
+    const refused: Registration = { ...trivial('second'), readers: { ta: location } }
+
+    expect(() => registry.register([trivial('first'), refused])).toThrow('readers of second: ta: not a parameter')
+    expect(registry.all()).toEqual([])
+  })
+
+  it('bind() gives no readers to a command named like something every object inherits', () => {
+    const commands = { toString: { description: 'Show it', parameters: [] } } satisfies Commands
+
+    const [registration] = bind(commands, { toString: echo })
+
+    expect(registration.readers).toBeUndefined()
+  })
+
   it('bind() gives each command its own readers, and refuses an undescribed command (checked by tsc)', async () => {
     const commands = {
       go: { description: 'Go there', parameters: [at] },

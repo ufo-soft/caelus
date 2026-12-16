@@ -75,7 +75,7 @@ function valueOf(p: Parameter, args: Args): unknown {
 /** A boolean always has a default: false unless one is written. */
 const defaultOf = (p: Parameter): unknown => (p.type === 'boolean' ? p.default === true : p.default)
 
-/** One problem for each arg that no parameter describes. */
+/** One problem for each key that no parameter describes. */
 const strangers = (parameters: readonly Parameter[], args: Args): string[] =>
   Object.keys(args)
     .filter((name) => !parameters.some((p) => p.name === name))
@@ -146,7 +146,7 @@ function plainCopy(value: unknown): unknown {
 export type Handler = (args: Args) => Outcome | Promise<Outcome>
 
 /** An app's check of what one arg means: the value the handler receives in its place, or why it is wrong. */
-export type Reader<T = unknown> = (raw: unknown) => Outcome<T> | Promise<Outcome<T>>
+export type Reader = (raw: unknown) => Outcome | Promise<Outcome>
 
 /** Readers by the name of the parameter each one reads. */
 export type Readers = Readonly<Record<string, Reader>>
@@ -176,8 +176,8 @@ async function readArgs(readers: Readers, args: Args): Promise<Outcome<Args>> {
 export type Handlers<C extends Commands> = string extends keyof C ? never : { [K in keyof C]-?: Handler }
 
 /** Registrations from shared descriptions, one handler per key, and readers for the commands that have
- *  them. A described command without a handler fails to compile; a handler written inline for an
- *  undescribed command does too. */
+ *  them. A described command without a handler fails to compile; a handler or readers written inline for
+ *  an undescribed command do too. */
 export function bind<C extends Commands>(
   commands: C,
   handlers: Handlers<C>,
@@ -187,7 +187,7 @@ export function bind<C extends Commands>(
     name,
     command,
     handler: handlers[name],
-    readers: readers[name],
+    readers: Object.hasOwn(readers, name) ? readers[name] : undefined,
   }))
 }
 
@@ -204,11 +204,12 @@ export class Registry {
   readonly #registrations = new Map<string, Registration>()
 
   register(registrations: Registration | readonly Registration[]): void {
-    for (const r of [registrations].flat()) {
+    const all = [registrations].flat()
+    for (const r of all) {
       const [stranger] = strangers(r.command.parameters, r.readers ?? {})
       if (stranger) throw new Error(`readers of ${r.name}: ${stranger}`)
-      this.#registrations.set(r.name, r)
     }
+    for (const r of all) this.#registrations.set(r.name, r)
   }
 
   retrieve(name: string): Registration | undefined {

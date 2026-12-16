@@ -8,7 +8,9 @@ What Caelus does not do, as of this version.
   members of a list. It does not check what a value means. A handler checks that itself, or a
   [reader](../guide/commands.md#readers) checks it first.
 - The check runs when a command is invoked, and the types do not record it. A handler's args are
-  typed `unknown`, and it casts what it reads, an arg that has a reader included.
+  typed `unknown`, and it casts what it reads. That includes an arg a reader replaced.
+- What a reader requires is not described to an MCP host or in the CLI's help. Say it in the
+  parameter's `description`.
 - Readers stop at the first failure, so a call with two args they refuse reports one.
 - `validate` does not run readers.
 - A handler whose command has readers starts after they finish. When two commands are invoked without
