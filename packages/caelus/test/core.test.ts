@@ -264,6 +264,9 @@ describe('register refuses a command whose parameters are declared wrong', () =>
 
   it('a default of null, unless the parameter is json', () => {
     expect(registering({ ...note, default: null })).toThrow('parameters of make: default of note: expected a string')
+    expect(registering({ ...loud, default: null })).toThrow(
+      'parameters of make: default of loud: expected true or false',
+    )
     expect(registering({ ...meta, default: null })).not.toThrow()
   })
 
@@ -311,6 +314,15 @@ describe('register refuses a command whose parameters are declared wrong', () =>
       'parameters of make: default of count: expected an integer',
     )
     expect(registry.all()).toEqual([])
+  })
+
+  it('and keeps the command already registered under that name', () => {
+    const registry = new Registry()
+    const first = taking(count)
+    registry.register(first)
+
+    expect(() => registry.register(taking({ ...count, default: '5' }))).toThrow()
+    expect(registry.retrieve('make')).toBe(first)
   })
 
   it('but not one whose fields fit, or say nothing', () => {

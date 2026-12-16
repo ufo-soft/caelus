@@ -13,6 +13,8 @@ What Caelus does not do, as of this version.
   parameter's `description`.
 - Readers stop at the first failure, so a call with two args they refuse reports one.
 - `validate` does not run readers.
+- `validate` does not check the parameters it is given, as `register` does. It ignores `enum` on a type
+  other than `string`, and `array` on a `boolean`.
 - A handler whose command has readers starts after they finish. When two commands are invoked without
   awaiting the first, the second can run before it.
 - A `json` parameter is any JSON value. Its structure is not described to an MCP host or in the

@@ -73,7 +73,8 @@ function problemOf(p: Parameter, copy: unknown): string | undefined {
 export function misfitOf(p: Parameter): string | undefined {
   if (p.enum && p.type !== 'string') return `${p.name}: enum applies only to a string`
   if (p.array && p.type === 'boolean') return `${p.name}: array does not apply to a boolean`
-  const problem = p.default === undefined ? undefined : problemOf(p, copyOf(p, p.default))
+  if (p.default === undefined) return undefined
+  const problem = problemOf(p, copyOf(p, p.default))
   return problem && `default of ${problem}`
 }
 
