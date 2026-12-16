@@ -447,10 +447,11 @@ describe('cli', () => {
     })
 
     it('is a usage error when the text does not fit, and the error does not repeat the text', async () => {
-      const { code, received, errors } = await piped('secret', '--meta', '-')
+      const { code, received, errors, reads } = await piped('secret', '--meta', '-')
 
       expect(code).toBe(1)
       expect(received).toEqual([])
+      expect(reads).toBe(1)
       expect(errors).toContain('expected JSON')
       expect(errors).not.toContain('secret')
     })
@@ -464,11 +465,45 @@ describe('cli', () => {
       expect(reads).toBe(0)
     })
 
-    it('is what makes the CLI read stdin: otherwise it is left alone', async () => {
-      const { received, reads } = await piped('x', '--note', 'a - b', '--meta', '"-"')
+    it('is a usage error when stdin is empty, as after a command that failed, but not when it is an empty line', async () => {
+      const { code, received, errors } = await piped('', '--note', '-')
 
-      expect(received).toEqual([{ color: 'red', note: 'a - b', meta: '-' }])
+      expect(code).toBe(1)
+      expect(received).toEqual([])
+      expect(errors).toBe('error: stdin is empty\n')
+      expect((await piped('\n', '--note', '-')).received).toEqual([{ color: 'red', note: '' }])
+    })
+
+    it('is what makes the CLI read stdin: otherwise it is left alone', async () => {
+      const { received, reads } = await piped('x', '--note=a=-', '--tags', 'a - b', '--meta', '"-"')
+
+      expect(received).toEqual([{ color: 'red', note: 'a=-', tags: ['a - b'], meta: '-' }])
       expect(reads).toBe(0)
+    })
+
+    it('may be a plain dash, when that is the text on stdin', async () => {
+      expect((await piped('-', '--note', '-')).received).toEqual([{ color: 'red', note: '-' }])
+    })
+
+    it('does not hide a parameter the CLI cannot express, and stdin is not read for it', async () => {
+      const read = vi.fn(() => Promise.resolve('x'))
+      const registry = registryOf()
+      registry.register({
+        name: 'fetch',
+        command: { description: 'Fetch a thing', parameters: [{ ...verbose, name: 'no-cache' }] },
+        handler: () => ok(),
+      })
+      const running = (...argv: string[]) => cli(registry, ['make', ...argv], 'app', { ...io(), in: read })
+
+      await expect(running('--note', '-')).rejects.toThrow('no-cache')
+      await expect(running('--note', '-', '--meta', '-')).rejects.toThrow('no-cache')
+      expect(read).not.toHaveBeenCalled()
+    })
+
+    it('rejects when stdin cannot be read', async () => {
+      const t = { ...io(), in: () => Promise.reject(new Error('stdin broke')) }
+
+      await expect(cli(registryOf(), ['make', '--note', '-'], 'app', t)).rejects.toThrow('stdin broke')
     })
 
     it('is a plain value when the Io has no stdin to read', async () => {

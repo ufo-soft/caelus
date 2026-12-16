@@ -9,14 +9,14 @@ import type { Args, Parameter, ParameterType, Registration, Registry } from '@uf
 export interface Io {
   out(text: string): void
   err(text: string): void
-  /** All of stdin, read when an option is given as `-`. Without it, a `-` is a value like any other. */
+  /** All of stdin, read when there is a `-` among the arguments. Without it, a `-` is a value like any other. */
   in?(): Promise<string>
 }
 
 const stdio: Io = {
   out: (text) => process.stdout.write(text),
   err: (text) => process.stderr.write(text),
-  // as a stream: readFileSync(0) fails with EAGAIN on a pipe that is slow or large
+  // as a stream: readFileSync(0) can fail with EAGAIN on a pipe that is slow or large
   in: () => textOf(process.stdin),
 }
 
@@ -27,9 +27,10 @@ export type OptionValues = Record<string, unknown>
  *  all derived. Resolves to the exit code; the caller decides whether to exit the process. */
 export async function cli(registry: Registry, argv: readonly string[], name: string, io: Io = stdio): Promise<number> {
   const root = new Command(name).exitOverride().configureOutput({ writeOut: io.out, writeErr: io.err })
+  for (const registration of registry.all()) subcommand(root, registration, registry, io)
   try {
     const piped = await pipedInto(root, argv, io)
-    for (const registration of registry.all()) subcommand(root, registration, registry, io, piped)
+    if (piped !== undefined) root.commands.flatMap((sub) => sub.options).forEach((option) => readStdin(option, piped))
     await root.parseAsync(argv, { from: 'user' })
     return 0
   } catch (e) {
@@ -38,19 +39,21 @@ export async function cli(registry: Registry, argv: readonly string[], name: str
   }
 }
 
-/** The text of stdin when an option is given as `-`, without the final newline that echo and editors add. Read
- *  before the parse, because commander does not wait for an option's parser. */
+/** The text of stdin when argv has a `-`, without the final newline that echo and editors add. Read before the
+ *  parse, because commander does not wait for an option's parser, so a `-` that no option takes is read for too.
+ *  Empty is refused: it is what a command that failed leaves in a pipe. */
 async function pipedInto(root: Command, argv: readonly string[], io: Io): Promise<string | undefined> {
   const dashes = argv.filter((arg) => /^(--[^=]+=)?-$/.test(arg))
   if (!io.in || dashes.length === 0) return undefined
   if (dashes.length > 1) return root.error('error: only one option can read stdin')
-  return (await io.in()).replace(/\r?\n$/, '')
+  const text = await io.in()
+  return text === '' ? root.error('error: stdin is empty') : text.replace(/\r?\n$/, '')
 }
 
-/** The option with `-` standing for the piped text. A flag takes no value, so it has no parser to change. */
-function readingStdin(option: Option, piped: string): Option {
+/** Makes `-` stand for the piped text. A flag takes no value, so it has no parser to change. */
+function readStdin(option: Option, piped: string): void {
   const parse = option.parseArg
-  return parse ? option.argParser((raw, previous) => parse(raw === '-' ? piped : raw, previous)) : option
+  if (parse) option.argParser((raw, previous) => parse(raw === '-' ? piped : raw, previous))
 }
 
 // root.command() rather than addCommand(): only the former copies exitOverride and output config to the child
@@ -59,11 +62,10 @@ function subcommand(
   { name, command: { description, parameters } }: Registration,
   registry: Registry,
   io: Io,
-  piped?: string,
 ): void {
   const options = parameters.map(optionOf)
   const sub = root.command(name).description(description)
-  for (const option of options) sub.addOption(piped === undefined ? option : readingStdin(option, piped))
+  for (const option of options) sub.addOption(option)
   sub.action(async (opts: OptionValues) => {
     const outcome = await registry.invoke(name, argsOf(options, opts))
     if (outcome.kind === FAILED) return sub.error(outcome.reason)

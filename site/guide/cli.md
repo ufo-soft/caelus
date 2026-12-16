@@ -89,11 +89,25 @@ $ todo add --text - < todo.txt
 Use it for a value that is long or hard to quote, such as a `json` one. The shell opens the file, so
 the CLI reads only the text.
 
-`-` works for every option that takes a value, and for one member of a list. The text is checked like
-a value written inline. One newline at its end is removed, because `echo` and most editors add one.
+`-` works for every option that takes a value, and for one member of a list. The text is read as UTF-8
+and checked like a value written inline. One newline at its end is removed, because `echo` and most
+editors add one.
 
-Only one option in a call can be `-`. With nothing piped in, the CLI waits for typed input until
-`ctrl+d`. A plain dash cannot be passed as a value, except inside a `json` value, as `'"-"'`.
+Only one option in a call can be `-`. Empty stdin is an error, because that is what a command that
+failed leaves in a pipe:
+
+```txt
+$ cat missing.txt | todo add --text -
+cat: missing.txt: No such file or directory
+error: stdin is empty
+```
+
+To pass empty text, write `--text ''`. To pass a plain dash, send it through stdin:
+`printf -- - | todo add --text -`.
+
+stdin is read before the options are checked. With nothing piped in, the CLI waits for typed input
+until `ctrl+d` (`ctrl+z` and enter on Windows), even when the call has a mistake such as `--txt -`. The
+error comes after that.
 
 ## Output
 
@@ -130,8 +144,9 @@ Options:
 Output goes to `process.stdout` and `process.stderr`, and `-` reads `process.stdin`. To replace them,
 in a test or an embedded terminal, pass an `Io` with `out` and `err` functions as the fourth argument.
 
-Its `in` function is optional, and resolves to all the text that `-` stands for. Without it the CLI
-reads no stdin, and a `-` is a value like any other.
+Its `in` function is optional, and returns a promise of all the text that `-` stands for. If that
+promise rejects, so does the one `cli` returns. Without `in`, the CLI reads no stdin, and a `-` is a
+value like any other.
 
 See the [API reference](/api/@ufo-soft/caelus-cli/) for `cli`, `Io`, and the `optionOf` and `argsOf`
 helpers.
