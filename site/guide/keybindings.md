@@ -149,7 +149,8 @@ One press can match both kinds of chord. On a US layout, Shift and `1` is `shift
 both are in the table, the press invokes the `shift` chord. They are two chords, so a user keymap
 that binds `!` does not replace a default on `shift+1`.
 
-With `alt` held, a keymap names the unshifted key: `alt+e`, not the accent Option+E types on macOS.
+With `alt` or `cmd` held, a keymap names the unshifted key. Write `alt+e`, not the accent Option+E
+types on macOS, and `cmd+shift+/`, not `cmd+?`.
 
 ## Not supported
 
@@ -162,6 +163,8 @@ With `alt` held, a keymap names the unshifted key: `alt+e`, not the accent Optio
 - Binding a symbol typed with `alt` held by its character. That is Option on macOS, and AltGr where
   it reports as Ctrl and Alt, as on Windows. On a German layout there, AltGr and `7` types `{`, and
   the chord is `ctrl+alt+7`.
+- Binding a symbol that needs Shift by its character in a `cmd` chord. With Cmd held, a browser can
+  report the key without Shift. On a German layout, Cmd and `/` is `cmd+shift+7`.
 - Layout-aware `alt` chords. With `alt` held, the key is read by its physical position on a US
   layout, so on other layouts an `alt` chord can name a different character than the key shows.
 

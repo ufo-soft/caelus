@@ -193,8 +193,14 @@ describe('chordsOf', () => {
     expect(chordsOf(ev('1', 'Digit1', { shift: true }))).toEqual(['shift+1', '1'])
   })
 
-  it('keeps the other modifiers on the typed symbol', () => {
-    expect(chordsOf(ev('/', 'Digit7', { meta: true, shift: true }))).toEqual(['cmd+shift+7', 'cmd+/'])
+  it('keeps ctrl on the typed symbol', () => {
+    expect(chordsOf(ev('/', 'Digit7', { ctrl: true, shift: true }))).toEqual(['ctrl+shift+7', 'ctrl+/'])
+  })
+
+  it('adds nothing with cmd held, where a browser leaves shift out of event.key', () => {
+    // German, cmd+shift+7: the key arrives as "7", though shift+7 types "/".
+    expect(chordsOf(ev('7', 'Digit7', { meta: true, shift: true }))).toEqual(['cmd+shift+7'])
+    expect(chordsOf(ev('/', 'Digit7', { meta: true, shift: true }))).toEqual(['cmd+shift+7'])
   })
 
   it('adds nothing when shift typed no symbol: a letter, a space, the numpad', () => {
@@ -227,9 +233,9 @@ describe('chordsOf', () => {
   })
 
   it('agrees with canonical for both chords of a press', () => {
-    expect(chordsOf(ev('?', 'Slash', { meta: true, shift: true }))).toEqual([
-      canonical('shift+cmd+/'),
-      canonical('cmd+?'),
+    expect(chordsOf(ev('?', 'Slash', { ctrl: true, shift: true }))).toEqual([
+      canonical('shift+ctrl+/'),
+      canonical('ctrl+?'),
     ])
   })
 })
@@ -506,6 +512,15 @@ describe('attach', () => {
     t.press(ev('!', 'Digit1', { shift: true }))
 
     expect(fired).toEqual(['open'])
+  })
+
+  it('does not fire a cmd binding on the same key with shift held', () => {
+    const fired: string[] = []
+    const t = target()
+    attach(() => new Map([['cmd+7', bound('open')]]), registryOf(['open'], fired), t)
+
+    expect(t.press(ev('7', 'Digit7', { meta: true, shift: true }))).toBe(false)
+    expect(fired).toEqual([])
   })
 
   it('does not fire a space binding on shift+space', () => {

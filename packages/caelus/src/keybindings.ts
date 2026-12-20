@@ -132,11 +132,12 @@ export function chordsOf(e: KeyboardEvent): string[] {
 }
 
 /** The symbol shift typed, when it typed one. Shift only changes the case of a letter, and does not
- *  produce a space or a numpad key. With alt held, event.key is not the symbol the key shows ('å'). */
+ *  produce a space or a numpad key. With alt or cmd held, event.key is not what shift typed: 'å' for
+ *  alt+a, '7' for cmd+shift+7 where shift+7 types '/'. */
 function typedOf(e: KeyboardEvent): string | undefined {
   const isSymbol = e.key.length === 1 && !/[\p{L}\s]/u.test(e.key) && !/^Numpad/.test(e.code)
   // canonical lowercases a keymap entry, and a symbol can have a case ('Ⓐ')
-  return e.shiftKey && !e.altKey && isSymbol ? e.key.toLowerCase() : undefined
+  return e.shiftKey && !e.altKey && !e.metaKey && isSymbol ? e.key.toLowerCase() : undefined
 }
 
 function keyOf(e: KeyboardEvent): string {
