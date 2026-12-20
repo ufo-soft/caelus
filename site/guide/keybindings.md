@@ -136,8 +136,18 @@ The space bar is `space`. Other keys use the name the browser gives them, in low
 A chord that does not parse is dropped from the table. That covers an unknown modifier, and a
 modifier with no key.
 
-With `alt` held, or `shift` held on a symbol, a keymap names the unshifted key. Write `shift+/`, not
-`?`, and `alt+e`, not the accent Option+E types on macOS.
+A digit or symbol is bound by the character itself: `1`, `/`, `?`. The chord matches the key that
+types the character, alone or with Shift. `?` is Shift and `/` on a US layout, and Shift and `ß` on
+a German one.
+
+`shift` with a digit or symbol names the unshifted key by its position on a US layout: `shift+1`,
+`shift+/`. It matches that key whatever the user's layout types there.
+
+One press can match both kinds of chord. On a US layout, Shift and `1` is `shift+1` and `!`. When
+both are in the table, the press invokes the `shift` chord. They are two chords, so a user keymap
+that binds `!` does not replace a default on `shift+1`.
+
+With `alt` held, a keymap names the unshifted key: `alt+e`, not the accent Option+E types on macOS.
 
 ## Not supported
 
@@ -145,12 +155,15 @@ With `alt` held, or `shift` held on a symbol, a keymap names the unshifted key. 
 - Chord sequences, such as `cmd+k cmd+s`.
 - Focus context. The listener fires wherever focus is, text fields included.
 - Electron menu accelerators.
+- The `+` key. `+` joins the parts of a chord, so a chord cannot name it. On a US layout, bind
+  `shift+=`.
 - Layout-aware `alt` chords. With `alt` held, the key is read by its physical position on a US
   layout, so on other layouts an `alt` chord can name a different character than the key shows.
 
 ## Lower-level functions
 
 The handle is built from exported functions an app can use directly: `parseKeymap` reads the TOML,
-`canonical` converts a chord string, `chordOf` converts a `KeyboardEvent`, `resolve` merges the two
+`canonical` converts a chord string, `chordOf` converts a `KeyboardEvent` to a chord and `chordsOf`
+to every chord the press matches, `resolve` merges the two
 keymaps into a table, and `attach` adds the listener. See the
 [API reference](/api/@ufo-soft/caelus/keybindings/) for their signatures.

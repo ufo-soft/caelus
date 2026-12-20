@@ -110,22 +110,38 @@ export function canonical(input: string): string {
 
 const isModifier = (s: string): s is Modifier => (MODIFIERS as readonly string[]).includes(s)
 
-/** KeyboardEvent -> canonical chord string, or '' when the key is itself a modifier or the event has none. */
+/** KeyboardEvent -> canonical chord string, or '' when the key is itself a modifier or the event has none.
+ *  The first of the chords chordsOf gives. */
 export function chordOf(e: KeyboardEvent): string {
+  return chordsOf(e)[0] ?? ''
+}
+
+/** KeyboardEvent -> every canonical chord a keymap can name the press by, in the order attach looks them
+ *  up: the unshifted key, then the symbol shift typed, without shift. Empty where chordOf is ''. */
+export function chordsOf(e: KeyboardEvent): string[] {
   // any script can dispatch a keydown that is not a KeyboardEvent, so the type is no guarantee
-  if (typeof e.key !== 'string') return ''
-  if (['Shift', 'Control', 'Alt', 'Meta'].includes(e.key)) return ''
-  return chord(
-    MODIFIERS.filter((m) => e[EVENT_FLAG[m]]),
-    keyOf(e),
-  )
+  if (typeof e.key !== 'string') return []
+  if (['Shift', 'Control', 'Alt', 'Meta'].includes(e.key)) return []
+  const mods = MODIFIERS.filter((m) => e[EVENT_FLAG[m]])
+  const unshiftedKey = chord(mods, keyOf(e))
+  const typed = typedOf(e)
+  if (typed === undefined) return [unshiftedKey]
+  const withoutShift = mods.filter((m) => m !== 'shift')
+  return [unshiftedKey, chord(withoutShift, typed)]
+}
+
+/** The symbol shift typed, when it typed one. Shift only changes the case of a letter, and does not
+ *  produce a space or a numpad key. With alt held, event.key is not the symbol the key shows ('å'). */
+function typedOf(e: KeyboardEvent): string | undefined {
+  const symbol = e.key.length === 1 && !/[\p{L}\s]/u.test(e.key) && !/^Numpad/.test(e.code)
+  return e.shiftKey && !e.altKey && symbol ? e.key : undefined
 }
 
 function keyOf(e: KeyboardEvent): string {
   const key = e.key.toLowerCase()
   const isDead = key === 'dead'
   if (key.length > 1 && !isDead) return KEY_ALIASES[key] ?? key
-  // alt and shift change event.key ('å', '!'); config names the unshifted key, so read event.code.
+  // alt and shift change event.key ('å', '!'); this chord names the unshifted key, so read event.code.
   const cooked = e.altKey || isDead || (e.shiftKey && !/\p{L}/u.test(key))
   return (cooked ? fromCode(e.code) : undefined) ?? KEY_ALIASES[key] ?? key
 }
@@ -177,11 +193,14 @@ export type KeyTarget = Pick<EventTarget, 'addEventListener' | 'removeEventListe
 /** Tells the app how a key press turned out. The app supplies it: a log, a toast, a status line. */
 export type Report = (outcome: Outcome, binding: Binding) => void
 
-/** One keydown listener; reads the table through a thunk so a reload is just a swap. Reports the outcome
- *  of every press of a bound chord. Returns the detach. */
+/** One keydown listener; reads the table through a thunk so a reload is just a swap. A press invokes the
+ *  first of its chords that is bound, and the outcome is reported. Returns the detach. */
 export function attach(table: () => Table, registry: Registry, target: KeyTarget = window, report: Report = () => {}) {
   const listener = (e: Event) => {
-    const binding = table().get(chordOf(e as KeyboardEvent))
+    const current = table()
+    const binding = chordsOf(e as KeyboardEvent)
+      .map((pressed) => current.get(pressed))
+      .find((found) => found !== undefined)
     if (!binding) return
     e.preventDefault()
     return registry.invoke(binding.command, binding.args).then((outcome) => report(outcome, binding))
