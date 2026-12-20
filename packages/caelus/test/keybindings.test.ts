@@ -209,6 +209,18 @@ describe('chordsOf', () => {
     expect(chordsOf(ev('Dead', 'KeyN', { alt: true }))).toEqual(['alt+n'])
   })
 
+  it('adds nothing for a key that is not one character, as a keydown built without a key has', () => {
+    expect(chordsOf(ev('', '', { shift: true }))).toHaveLength(1)
+  })
+
+  it('lowercases the typed symbol, as canonical does a keymap entry', () => {
+    expect(chordsOf(ev('Ⓐ', 'KeyA', { shift: true }))).toEqual(['shift+a', canonical('Ⓐ')])
+  })
+
+  it('reads an event that has a key and no code', () => {
+    expect(chordsOf({ key: '?', shiftKey: true } as KeyboardEvent)).toEqual(['shift+?', '?'])
+  })
+
   it('is empty when the pressed key is itself a modifier, or the event has no key', () => {
     expect(chordsOf(ev('Shift', 'ShiftLeft', { shift: true }))).toEqual([])
     expect(chordsOf(new Event('keydown') as KeyboardEvent)).toEqual([])
@@ -316,6 +328,16 @@ describe('resolve', () => {
   it('patch overrides a default, regardless of chord spelling', () => {
     const table = resolve({ 'cmd+n': 'open' }, { 'Cmd + N': 'close' }, registry)
     expect(table).toEqual(new Map([['cmd+n', bound('close')]]))
+  })
+
+  it('keeps a default on the unshifted key beside a patch on the symbol it types: they are two chords', () => {
+    const table = resolve({ 'shift+1': 'open' }, { '!': 'close' }, registry)
+    expect(table).toEqual(
+      new Map([
+        ['shift+1', bound('open')],
+        ['!', bound('close')],
+      ]),
+    )
   })
 
   it('unbind removes a default', () => {

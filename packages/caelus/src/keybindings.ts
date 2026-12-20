@@ -117,24 +117,26 @@ export function chordOf(e: KeyboardEvent): string {
 }
 
 /** KeyboardEvent -> every canonical chord a keymap can name the press by, in the order attach looks them
- *  up: the unshifted key, then the symbol shift typed, without shift. Empty where chordOf is ''. */
+ *  up: the unshifted key, then the symbol shift typed, without shift. Empty when the key is itself a
+ *  modifier, or is not a string. */
 export function chordsOf(e: KeyboardEvent): string[] {
   // any script can dispatch a keydown that is not a KeyboardEvent, so the type is no guarantee
   if (typeof e.key !== 'string') return []
   if (['Shift', 'Control', 'Alt', 'Meta'].includes(e.key)) return []
   const mods = MODIFIERS.filter((m) => e[EVENT_FLAG[m]])
-  const unshiftedKey = chord(mods, keyOf(e))
+  const byKey = chord(mods, keyOf(e))
   const typed = typedOf(e)
-  if (typed === undefined) return [unshiftedKey]
+  if (typed === undefined) return [byKey]
   const withoutShift = mods.filter((m) => m !== 'shift')
-  return [unshiftedKey, chord(withoutShift, typed)]
+  return [byKey, chord(withoutShift, typed)]
 }
 
 /** The symbol shift typed, when it typed one. Shift only changes the case of a letter, and does not
  *  produce a space or a numpad key. With alt held, event.key is not the symbol the key shows ('å'). */
 function typedOf(e: KeyboardEvent): string | undefined {
-  const symbol = e.key.length === 1 && !/[\p{L}\s]/u.test(e.key) && !/^Numpad/.test(e.code)
-  return e.shiftKey && !e.altKey && symbol ? e.key : undefined
+  const isSymbol = e.key.length === 1 && !/[\p{L}\s]/u.test(e.key) && !/^Numpad/.test(e.code)
+  // canonical lowercases a keymap entry, and a symbol can have a case ('Ⓐ')
+  return e.shiftKey && !e.altKey && isSymbol ? e.key.toLowerCase() : undefined
 }
 
 function keyOf(e: KeyboardEvent): string {
@@ -197,16 +199,20 @@ export type Report = (outcome: Outcome, binding: Binding) => void
  *  first of its chords that is bound, and the outcome is reported. Returns the detach. */
 export function attach(table: () => Table, registry: Registry, target: KeyTarget = window, report: Report = () => {}) {
   const listener = (e: Event) => {
-    const current = table()
-    const binding = chordsOf(e as KeyboardEvent)
-      .map((pressed) => current.get(pressed))
-      .find((found) => found !== undefined)
+    const binding = pressed(e as KeyboardEvent, table())
     if (!binding) return
     e.preventDefault()
     return registry.invoke(binding.command, binding.args).then((outcome) => report(outcome, binding))
   }
   target.addEventListener('keydown', listener)
   return () => target.removeEventListener('keydown', listener)
+}
+
+/** The binding a press invokes: that of the first of its chords the table holds. */
+function pressed(e: KeyboardEvent, table: Table): Binding | undefined {
+  return chordsOf(e)
+    .map((name) => table.get(name))
+    .find((found) => found !== undefined)
 }
 
 /** Produces the user's keymap text from wherever the app keeps it: a file, storage, an API. */

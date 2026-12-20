@@ -141,7 +141,9 @@ types the character, alone or with Shift. `?` is Shift and `/` on a US layout, a
 a German one.
 
 `shift` with a digit or symbol names the unshifted key by its position on a US layout: `shift+1`,
-`shift+/`. It matches that key whatever the user's layout types there.
+`shift+/`. It matches that key whatever digit or symbol the user's layout types there with Shift.
+Where the layout has a letter on that key, the chord names the letter: Shift and `ö` on a German
+layout is `shift+ö`, not `shift+;`.
 
 One press can match both kinds of chord. On a US layout, Shift and `1` is `shift+1` and `!`. When
 both are in the table, the press invokes the `shift` chord. They are two chords, so a user keymap
@@ -157,6 +159,9 @@ With `alt` held, a keymap names the unshifted key: `alt+e`, not the accent Optio
 - Electron menu accelerators.
 - The `+` key. `+` joins the parts of a chord, so a chord cannot name it. On a US layout, bind
   `shift+=`.
+- Binding a symbol typed with `alt` held by its character. That is Option on macOS, and AltGr where
+  it reports as Ctrl and Alt, as on Windows. On a German layout there, AltGr and `7` types `{`, and
+  the chord is `ctrl+alt+7`.
 - Layout-aware `alt` chords. With `alt` held, the key is read by its physical position on a US
   layout, so on other layouts an `alt` chord can name a different character than the key shows.
 
