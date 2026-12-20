@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import { FAILED, Registry, failed, ok } from '../src/core.js'
 import type { Args, Outcome, Parameter } from '../src/core.js'
-import { UNBIND, attach, canonical, chordOf, keybindings, parseKeymap, resolve } from '../src/keybindings.js'
+import { UNBIND, attach, canonical, chordOf, chordsOf, keybindings, parseKeymap, resolve } from '../src/keybindings.js'
 import type { Binding, Keymap, Report } from '../src/keybindings.js'
 
 /** A resolved binding, as a table holds it. */
@@ -165,6 +165,97 @@ describe('chordOf', () => {
     expect(chordOf(ev('!', 'Digit1', { shift: true }))).toBe(canonical('shift+1'))
     expect(chordOf(ev('Escape', 'Escape'))).toBe(canonical('esc'))
   })
+
+  it('does not read the code of a press that is named by its key alone', () => {
+    expect(chordOf({ key: '1', code: Symbol('none') } as unknown as KeyboardEvent)).toBe('1')
+  })
+
+  it('is the first of the chords chordsOf gives', () => {
+    expect(chordOf(ev('/', 'Digit7', { shift: true }))).toBe('shift+7')
+  })
+})
+
+describe('chordsOf', () => {
+  it('gives one chord for a press that has one name', () => {
+    expect(chordsOf(ev('n', 'KeyN', { meta: true }))).toEqual(['cmd+n'])
+    expect(chordsOf(ev('/', 'Slash'))).toEqual(['/'])
+  })
+
+  it('adds the symbol shift typed, without shift, after the unshifted key', () => {
+    expect(chordsOf(ev('?', 'Slash', { shift: true }))).toEqual(['shift+/', '?'])
+    expect(chordsOf(ev('!', 'Digit1', { shift: true }))).toEqual(['shift+1', '!'])
+  })
+
+  it('reaches a symbol on a layout that types it with shift', () => {
+    // German: shift+7 types "/", and shift+ß, the key at the US minus, types "?".
+    expect(chordsOf(ev('/', 'Digit7', { shift: true }))).toEqual(['shift+7', '/'])
+    expect(chordsOf(ev('?', 'Minus', { shift: true }))).toEqual(['shift+-', '?'])
+  })
+
+  it('reaches a digit on a layout that types it with shift', () => {
+    // French: the unshifted key types "&", and shift types "1".
+    expect(chordsOf(ev('1', 'Digit1', { shift: true }))).toEqual(['shift+1', '1'])
+  })
+
+  it('keeps ctrl on the typed symbol', () => {
+    expect(chordsOf(ev('/', 'Digit7', { ctrl: true, shift: true }))).toEqual(['ctrl+shift+7', 'ctrl+/'])
+  })
+
+  it('adds nothing with cmd held, where a browser leaves shift out of event.key', () => {
+    // German, cmd+shift+7: the key arrives as "7", though shift+7 types "/".
+    expect(chordsOf(ev('7', 'Digit7', { meta: true, shift: true }))).toEqual(['cmd+shift+7'])
+    expect(chordsOf(ev('/', 'Digit7', { meta: true, shift: true }))).toEqual(['cmd+shift+7'])
+  })
+
+  it('adds nothing when shift typed no symbol: a letter, a space, the numpad', () => {
+    expect(chordsOf(ev('K', 'KeyK', { shift: true }))).toEqual(['shift+k'])
+    expect(chordsOf(ev(' ', 'Space', { shift: true }))).toEqual(['shift+space'])
+    expect(chordsOf(ev('1', 'Numpad1', { shift: true }))).toEqual(['shift+1'])
+  })
+
+  it('adds nothing with alt held, where event.key is not what the key shows', () => {
+    // macOS: option+shift+/ types "¿", and option+shift+7 types "‡".
+    expect(chordsOf(ev('¿', 'Slash', { alt: true, shift: true }))).toEqual(['alt+shift+/'])
+    expect(chordsOf(ev('‡', 'Digit7', { alt: true, shift: true }))).toEqual(['alt+shift+7'])
+  })
+
+  it('names the unshifted key for a symbol typed with AltGr, where that reports as ctrl and alt', () => {
+    // German on Windows: AltGr+7 types "{".
+    expect(chordsOf(ev('{', 'Digit7', { ctrl: true, alt: true }))).toEqual(['ctrl+alt+7'])
+  })
+
+  it('names the letter where shift types one on a key that is a symbol on a US layout', () => {
+    // German: the key at the US semicolon types "ö", and "Ö" with shift.
+    expect(chordsOf(ev('Ö', 'Semicolon', { shift: true }))).toEqual(['shift+ö'])
+  })
+
+  it('adds nothing for a key that is not one character, as a keydown built without a key has', () => {
+    expect(chordsOf(ev('', '', { shift: true }))).toEqual(['shift+'])
+  })
+
+  it('counts a symbol outside the basic plane as one character', () => {
+    expect(chordsOf(ev('𝄞', 'KeyG', { shift: true }))).toEqual(['shift+𝄞', '𝄞'])
+  })
+
+  it('lowercases the typed symbol, as canonical does a keymap entry', () => {
+    expect(chordsOf(ev('Ⓐ', 'KeyA', { shift: true }))).toEqual(['shift+a', canonical('Ⓐ')])
+  })
+
+  it('reads an event that has a key and no code', () => {
+    expect(chordsOf({ key: '?', shiftKey: true } as KeyboardEvent)).toEqual(['shift+?', '?'])
+  })
+
+  it('is empty when the pressed key is itself a modifier, or the event has no key', () => {
+    expect(chordsOf(ev('Shift', 'ShiftLeft', { shift: true }))).toEqual([])
+    expect(chordsOf(new Event('keydown') as KeyboardEvent)).toEqual([])
+  })
+
+  it('agrees with canonical for both chords of a press', () => {
+    expect(chordsOf(ev('?', 'Slash', { ctrl: true, shift: true }))).toEqual([
+      canonical('shift+ctrl+/'),
+      canonical('ctrl+?'),
+    ])
+  })
 })
 
 describe('parseKeymap', () => {
@@ -261,6 +352,16 @@ describe('resolve', () => {
   it('patch overrides a default, regardless of chord spelling', () => {
     const table = resolve({ 'cmd+n': 'open' }, { 'Cmd + N': 'close' }, registry)
     expect(table).toEqual(new Map([['cmd+n', bound('close')]]))
+  })
+
+  it('keeps a default on the unshifted key beside a patch on the symbol it types: they are two chords', () => {
+    const table = resolve({ 'shift+1': 'open' }, { '!': 'close' }, registry)
+    expect(table).toEqual(
+      new Map([
+        ['shift+1', bound('open')],
+        ['!', bound('close')],
+      ]),
+    )
   })
 
   it('unbind removes a default', () => {
@@ -405,6 +506,47 @@ describe('attach', () => {
     attach(() => new Map([['cmd+n', bound('open')]]), registryOf(['open'], fired), t)
 
     expect(t.press(ev('x', 'KeyX', { meta: true }))).toBe(false)
+    expect(fired).toEqual([])
+  })
+
+  it('fires a symbol binding on a layout that types the symbol with shift', () => {
+    const fired: string[] = []
+    const t = target()
+    attach(() => new Map([['/', bound('open')]]), registryOf(['open'], fired), t)
+
+    expect(t.press(ev('/', 'Digit7', { shift: true }))).toBe(true)
+    expect(fired).toEqual(['open'])
+  })
+
+  it('takes the unshifted-key chord over the typed symbol when a press is bound as both', () => {
+    const fired: string[] = []
+    const table = new Map([
+      ['!', bound('close')],
+      ['shift+1', bound('open')],
+    ])
+    const t = target()
+    attach(() => table, registryOf(['open', 'close'], fired), t)
+
+    t.press(ev('!', 'Digit1', { shift: true }))
+
+    expect(fired).toEqual(['open'])
+  })
+
+  it('does not fire a cmd binding on the same key with shift held', () => {
+    const fired: string[] = []
+    const t = target()
+    attach(() => new Map([['cmd+7', bound('open')]]), registryOf(['open'], fired), t)
+
+    expect(t.press(ev('7', 'Digit7', { meta: true, shift: true }))).toBe(false)
+    expect(fired).toEqual([])
+  })
+
+  it('does not fire a space binding on shift+space', () => {
+    const fired: string[] = []
+    const t = target()
+    attach(() => new Map([['space', bound('open')]]), registryOf(['open'], fired), t)
+
+    expect(t.press(ev(' ', 'Space', { shift: true }))).toBe(false)
     expect(fired).toEqual([])
   })
 

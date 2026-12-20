@@ -110,22 +110,43 @@ export function canonical(input: string): string {
 
 const isModifier = (s: string): s is Modifier => (MODIFIERS as readonly string[]).includes(s)
 
-/** KeyboardEvent -> canonical chord string, or '' when the key is itself a modifier or the event has none. */
+/** KeyboardEvent -> canonical chord string, or '' when the key is itself a modifier or the event has none.
+ *  The first of the chords chordsOf gives. */
 export function chordOf(e: KeyboardEvent): string {
+  return chordsOf(e)[0] ?? ''
+}
+
+/** KeyboardEvent -> the canonical chords of the press, in the order attach looks them up: the unshifted
+ *  key, then the symbol shift typed, without shift. Empty when the key is itself a modifier, or is not
+ *  a string. */
+export function chordsOf(e: KeyboardEvent): string[] {
   // any script can dispatch a keydown that is not a KeyboardEvent, so the type is no guarantee
-  if (typeof e.key !== 'string') return ''
-  if (['Shift', 'Control', 'Alt', 'Meta'].includes(e.key)) return ''
-  return chord(
-    MODIFIERS.filter((m) => e[EVENT_FLAG[m]]),
-    keyOf(e),
-  )
+  if (typeof e.key !== 'string') return []
+  if (['Shift', 'Control', 'Alt', 'Meta'].includes(e.key)) return []
+  const mods = MODIFIERS.filter((m) => e[EVENT_FLAG[m]])
+  const byKey = chord(mods, keyOf(e))
+  const typed = typedOf(e)
+  if (typed === undefined) return [byKey]
+  const withoutShift = mods.filter((m) => m !== 'shift')
+  return [byKey, chord(withoutShift, typed)]
+}
+
+/** The symbol shift typed, when it typed one. Shift only changes the case of a letter, and does not
+ *  produce a space or a numpad key. With alt or cmd held, event.key is not what shift typed: '¿' for
+ *  alt+shift+/, '7' for cmd+shift+7 where shift+7 types '/'. */
+function typedOf(e: KeyboardEvent): string | undefined {
+  if (!e.shiftKey || e.altKey || e.metaKey) return undefined
+  // one character can be two UTF-16 units ('𝄞'), so count code points
+  const isSymbol = [...e.key].length === 1 && !/[\p{L}\s]/u.test(e.key) && !/^Numpad/.test(e.code)
+  // canonical lowercases a keymap entry, and a symbol can have a case ('Ⓐ')
+  return isSymbol ? e.key.toLowerCase() : undefined
 }
 
 function keyOf(e: KeyboardEvent): string {
   const key = e.key.toLowerCase()
   const isDead = key === 'dead'
   if (key.length > 1 && !isDead) return KEY_ALIASES[key] ?? key
-  // alt and shift change event.key ('å', '!'); config names the unshifted key, so read event.code.
+  // alt and shift change event.key ('å', '!'); this chord names the unshifted key, so read event.code.
   const cooked = e.altKey || isDead || (e.shiftKey && !/\p{L}/u.test(key))
   return (cooked ? fromCode(e.code) : undefined) ?? KEY_ALIASES[key] ?? key
 }
@@ -177,17 +198,24 @@ export type KeyTarget = Pick<EventTarget, 'addEventListener' | 'removeEventListe
 /** Tells the app how a key press turned out. The app supplies it: a log, a toast, a status line. */
 export type Report = (outcome: Outcome, binding: Binding) => void
 
-/** One keydown listener; reads the table through a thunk so a reload is just a swap. Reports the outcome
- *  of every press of a bound chord. Returns the detach. */
+/** One keydown listener; reads the table through a thunk so a reload is just a swap. A press invokes the
+ *  first of its chords that is bound, and the outcome is reported. Returns the detach. */
 export function attach(table: () => Table, registry: Registry, target: KeyTarget = window, report: Report = () => {}) {
   const listener = (e: Event) => {
-    const binding = table().get(chordOf(e as KeyboardEvent))
+    const binding = boundTo(e as KeyboardEvent, table())
     if (!binding) return
     e.preventDefault()
     return registry.invoke(binding.command, binding.args).then((outcome) => report(outcome, binding))
   }
   target.addEventListener('keydown', listener)
   return () => target.removeEventListener('keydown', listener)
+}
+
+/** The binding a press is bound to: that of the first of its chords the table holds. */
+function boundTo(e: KeyboardEvent, table: Table): Binding | undefined {
+  return chordsOf(e)
+    .map((name) => table.get(name))
+    .find((found) => found !== undefined)
 }
 
 /** Produces the user's keymap text from wherever the app keeps it: a file, storage, an API. */
