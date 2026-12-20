@@ -116,9 +116,9 @@ export function chordOf(e: KeyboardEvent): string {
   return chordsOf(e)[0] ?? ''
 }
 
-/** KeyboardEvent -> every canonical chord a keymap can name the press by, in the order attach looks them
- *  up: the unshifted key, then the symbol shift typed, without shift. Empty when the key is itself a
- *  modifier, or is not a string. */
+/** KeyboardEvent -> the canonical chords of the press, in the order attach looks them up: the unshifted
+ *  key, then the symbol shift typed, without shift. Empty when the key is itself a modifier, or is not
+ *  a string. */
 export function chordsOf(e: KeyboardEvent): string[] {
   // any script can dispatch a keydown that is not a KeyboardEvent, so the type is no guarantee
   if (typeof e.key !== 'string') return []
@@ -132,12 +132,14 @@ export function chordsOf(e: KeyboardEvent): string[] {
 }
 
 /** The symbol shift typed, when it typed one. Shift only changes the case of a letter, and does not
- *  produce a space or a numpad key. With alt or cmd held, event.key is not what shift typed: 'å' for
- *  alt+a, '7' for cmd+shift+7 where shift+7 types '/'. */
+ *  produce a space or a numpad key. With alt or cmd held, event.key is not what shift typed: '¿' for
+ *  alt+shift+/, '7' for cmd+shift+7 where shift+7 types '/'. */
 function typedOf(e: KeyboardEvent): string | undefined {
-  const isSymbol = e.key.length === 1 && !/[\p{L}\s]/u.test(e.key) && !/^Numpad/.test(e.code)
+  if (!e.shiftKey || e.altKey || e.metaKey) return undefined
+  // one character can be two UTF-16 units ('𝄞'), so count code points
+  const isSymbol = [...e.key].length === 1 && !/[\p{L}\s]/u.test(e.key) && !/^Numpad/.test(e.code)
   // canonical lowercases a keymap entry, and a symbol can have a case ('Ⓐ')
-  return e.shiftKey && !e.altKey && !e.metaKey && isSymbol ? e.key.toLowerCase() : undefined
+  return isSymbol ? e.key.toLowerCase() : undefined
 }
 
 function keyOf(e: KeyboardEvent): string {
@@ -200,7 +202,7 @@ export type Report = (outcome: Outcome, binding: Binding) => void
  *  first of its chords that is bound, and the outcome is reported. Returns the detach. */
 export function attach(table: () => Table, registry: Registry, target: KeyTarget = window, report: Report = () => {}) {
   const listener = (e: Event) => {
-    const binding = pressed(e as KeyboardEvent, table())
+    const binding = boundTo(e as KeyboardEvent, table())
     if (!binding) return
     e.preventDefault()
     return registry.invoke(binding.command, binding.args).then((outcome) => report(outcome, binding))
@@ -209,8 +211,8 @@ export function attach(table: () => Table, registry: Registry, target: KeyTarget
   return () => target.removeEventListener('keydown', listener)
 }
 
-/** The binding a press invokes: that of the first of its chords the table holds. */
-function pressed(e: KeyboardEvent, table: Table): Binding | undefined {
+/** The binding a press is bound to: that of the first of its chords the table holds. */
+function boundTo(e: KeyboardEvent, table: Table): Binding | undefined {
   return chordsOf(e)
     .map((name) => table.get(name))
     .find((found) => found !== undefined)

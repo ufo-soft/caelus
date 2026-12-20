@@ -142,8 +142,8 @@ a German one.
 
 `shift` with a digit or symbol names the unshifted key by its position on a US layout: `shift+1`,
 `shift+/`. It matches that key whatever digit or symbol the user's layout types there with Shift.
-Where the layout has a letter on that key, the chord names the letter: Shift and `ö` on a German
-layout is `shift+ö`, not `shift+;`.
+Where Shift types a letter there, the chord names that letter: Shift and `ö` on a German layout is
+`shift+ö`, not `shift+;`.
 
 One press can match both kinds of chord. On a US layout, Shift and `1` is `shift+1` and `!`. When
 both are in the table, the press invokes the `shift` chord. They are two chords, so a user keymap
@@ -160,13 +160,13 @@ types on macOS, and `cmd+shift+/`, not `cmd+?`.
 - Electron menu accelerators.
 - The `+` key. `+` joins the parts of a chord, so a chord cannot name it. On a US layout, bind
   `shift+=`.
-- Binding a symbol typed with `alt` held by its character. That is Option on macOS, and AltGr where
-  it reports as Ctrl and Alt, as on Windows. On a German layout there, AltGr and `7` types `{`, and
-  the chord is `ctrl+alt+7`.
-- Binding a symbol that needs Shift by its character in a `cmd` chord. With Cmd held, a browser can
-  report the key without Shift. On a German layout, Cmd and `/` is `cmd+shift+7`.
 - Layout-aware `alt` chords. With `alt` held, the key is read by its physical position on a US
-  layout, so on other layouts an `alt` chord can name a different character than the key shows.
+  layout, so on other layouts an `alt` chord can name a different character than the key shows. A
+  symbol typed with Option on macOS has no chord of its own. Neither has one typed with AltGr where
+  that reports as Ctrl and Alt, as on Windows: on a German layout there, AltGr and `7` types `{`,
+  and the chord is `ctrl+alt+7`.
+- Layout-aware `cmd+shift` chords. With Cmd and Shift held, a digit or symbol key is read by its
+  position on a US layout. On a German layout, Cmd and `/` is `cmd+shift+7`.
 
 ## Lower-level functions
 

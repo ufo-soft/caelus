@@ -166,6 +166,10 @@ describe('chordOf', () => {
     expect(chordOf(ev('Escape', 'Escape'))).toBe(canonical('esc'))
   })
 
+  it('does not read the code of a press that is named by its key alone', () => {
+    expect(chordOf({ key: '1', code: Symbol('none') } as unknown as KeyboardEvent)).toBe('1')
+  })
+
   it('is the first of the chords chordsOf gives', () => {
     expect(chordOf(ev('/', 'Digit7', { shift: true }))).toBe('shift+7')
   })
@@ -210,13 +214,27 @@ describe('chordsOf', () => {
   })
 
   it('adds nothing with alt held, where event.key is not what the key shows', () => {
-    expect(chordsOf(ev('å', 'KeyA', { alt: true }))).toEqual(['alt+a'])
+    // macOS: option+shift+/ types "¿", and option+shift+7 types "‡".
     expect(chordsOf(ev('¿', 'Slash', { alt: true, shift: true }))).toEqual(['alt+shift+/'])
-    expect(chordsOf(ev('Dead', 'KeyN', { alt: true }))).toEqual(['alt+n'])
+    expect(chordsOf(ev('‡', 'Digit7', { alt: true, shift: true }))).toEqual(['alt+shift+7'])
+  })
+
+  it('names the unshifted key for a symbol typed with AltGr, where that reports as ctrl and alt', () => {
+    // German on Windows: AltGr+7 types "{".
+    expect(chordsOf(ev('{', 'Digit7', { ctrl: true, alt: true }))).toEqual(['ctrl+alt+7'])
+  })
+
+  it('names the letter where shift types one on a key that is a symbol on a US layout', () => {
+    // German: the key at the US semicolon types "ö", and "Ö" with shift.
+    expect(chordsOf(ev('Ö', 'Semicolon', { shift: true }))).toEqual(['shift+ö'])
   })
 
   it('adds nothing for a key that is not one character, as a keydown built without a key has', () => {
-    expect(chordsOf(ev('', '', { shift: true }))).toHaveLength(1)
+    expect(chordsOf(ev('', '', { shift: true }))).toEqual(['shift+'])
+  })
+
+  it('counts a symbol outside the basic plane as one character', () => {
+    expect(chordsOf(ev('𝄞', 'KeyG', { shift: true }))).toEqual(['shift+𝄞', '𝄞'])
   })
 
   it('lowercases the typed symbol, as canonical does a keymap entry', () => {
