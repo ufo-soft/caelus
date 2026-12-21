@@ -15,6 +15,9 @@ export type { Reader, Readers } from './readers.js'
 export interface Command {
   readonly description: string
   readonly parameters: readonly Parameter[]
+  /** Whatever else the app wants to say about the command, such as a title or a group. Caelus reads none
+   *  of it. */
+  readonly meta?: Readonly<Record<string, unknown>>
 }
 
 /** Descriptions keyed by name: what an app declares once and every process binds handlers to. */
