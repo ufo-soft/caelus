@@ -497,6 +497,23 @@ describe('stdio', () => {
     expect(calls).toEqual(['closed'])
   })
 
+  it('refused for a server already connected, it leaves that connection to answer and close', async () => {
+    const stdin = new PassThrough()
+    const stdout = new PassThrough()
+    const out: string[] = []
+    stdout.on('data', (chunk) => out.push(String(chunk)))
+    const server = mcp(slowRegistry(), INFO)
+    const done = stdio(server, stdin, stdout)
+
+    await expect(stdio(server, stdin, new PassThrough())).rejects.toThrow('Already connected')
+    stdin.write(initialize + initialized + callSlow)
+    await new Promise((resolve) => setTimeout(resolve, 10))
+    stdin.end()
+
+    await expect(done).resolves.toBeUndefined()
+    expect(out.join('')).toContain('"text":"eventually"')
+  })
+
   it('a call still running when stdin ends still answers before the server closes', async () => {
     const stdin = new PassThrough()
     const { done, written } = serve(slowRegistry(), stdin)

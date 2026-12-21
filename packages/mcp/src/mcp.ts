@@ -84,9 +84,12 @@ export async function stdio(
       }
     }
   }
-  stdin.once('end', closeIfDone)
 
   await server.connect(transport)
+  // After the connect, which refuses a server already connected: a listener left by that call would
+  // close the other connection when stdin ended. Then once by hand, for an end that came meanwhile.
+  stdin.once('end', closeIfDone)
+  closeIfDone()
   return closed
 }
 
