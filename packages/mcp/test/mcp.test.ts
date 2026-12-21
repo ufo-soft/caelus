@@ -252,14 +252,6 @@ describe('mcp', () => {
       )
     })
 
-    it('rejects from stdio when the schema cannot be advertised', async () => {
-      const registry = drawing({ ...meta, schema: { ...size, id: 'Size' } })
-
-      await expect(stdio(registry, INFO, Readable.from([]), new PassThrough())).rejects.toThrow(
-        'parameter "meta": MCP can\'t advertise a schema with an id: Size',
-      )
-    })
-
     it('is left as the app wrote it, however often the tools are listed, and may be frozen', async () => {
       // zod merges nested anyOfs like these in place
       const nullable = () => ({ anyOf: [{ anyOf: [{ type: 'string' }, { type: 'null' }] }, { type: 'number' }] })
@@ -482,7 +474,7 @@ describe('stdio', () => {
     const stdout = new PassThrough()
     const out: string[] = []
     stdout.on('data', (chunk) => out.push(String(chunk)))
-    return { done: stdio(registry, INFO, stdin, stdout), written: () => out.join('') }
+    return { done: stdio(mcp(registry, INFO), stdin, stdout), written: () => out.join('') }
   }
 
   it('speaks the protocol on the given streams and resolves when stdin ends', async () => {
@@ -494,6 +486,15 @@ describe('stdio', () => {
 
     await expect(done).resolves.toBeUndefined()
     expect(written()).toContain('"serverInfo":{"name":"test-app","version":"1.0.0"}')
+  })
+
+  it("leaves the server's onclose to the app, and still resolves", async () => {
+    const server = mcp(registryOf(), INFO)
+    const calls: string[] = []
+    server.server.onclose = () => calls.push('closed')
+
+    await expect(stdio(server, Readable.from([]), new PassThrough())).resolves.toBeUndefined()
+    expect(calls).toEqual(['closed'])
   })
 
   it('a call still running when stdin ends still answers before the server closes', async () => {

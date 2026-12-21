@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { Registry, bind, failed, ok } from '@ufo-soft/caelus'
 import { cli } from '@ufo-soft/caelus-cli'
-import { stdio } from '@ufo-soft/caelus-mcp'
+import { mcp, stdio } from '@ufo-soft/caelus-mcp'
 
 import { commands } from './commands.js'
 
@@ -66,5 +66,5 @@ export async function runCli(argv: readonly string[]): Promise<number> {
 
 /** The MCP server over a registry opened on the file, on stdin and stdout; resolves when the host disconnects. */
 export async function runMcp(): Promise<void> {
-  return stdio(counter().registry, INFO)
+  return stdio(mcp(counter().registry, INFO))
 }

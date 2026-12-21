@@ -8,12 +8,13 @@ input schema, all derived from the registry, via the official
 npm install @ufo-soft/caelus @ufo-soft/caelus-mcp @modelcontextprotocol/sdk zod
 ```
 
-For a server a host spawns, `stdio` serves the registry on the process's stdin and stdout:
+For a server a host spawns, `mcp` builds the server and `stdio` serves it on the process's stdin and
+stdout:
 
 ```ts
-import { stdio } from '@ufo-soft/caelus-mcp'
+import { mcp, stdio } from '@ufo-soft/caelus-mcp'
 
-await stdio(registry, { name: 'todo', version: '1.0.0' })
+await stdio(mcp(registry, { name: 'todo', version: '1.0.0' }))
 ```
 
 ```sh
