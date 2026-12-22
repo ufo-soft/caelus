@@ -242,7 +242,7 @@ prints this text. The MCP server returns it as the tool result, or `ok` when it 
 ## Meta
 
 A command's `meta` is an optional object for whatever else the app wants to say about the command,
-such as a title for a menu or a group:
+such as a title or a group:
 
 <<< @/snippets/meta.ts
 
@@ -252,7 +252,11 @@ clear Clear all
 
 Caelus reads none of it. `register` does not check it, and the CLI and MCP surfaces do not show it.
 
-Its values are typed as `unknown`, so the app checks or casts what it reads.
+`bind` and `forward` keep it, so every process that shares the descriptions reads the same `meta`.
+
+Read from a registration, its values are typed as `unknown`, so the app checks or casts what it reads.
+Read from descriptions declared with `satisfies Commands`, they keep the types they were written with:
+the `title` above is a `string`.
 
 ## Shared descriptions
 

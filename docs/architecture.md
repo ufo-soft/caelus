@@ -29,6 +29,7 @@ classDiagram
     class Command {
         +string description
         +Parameter[] parameters
+        +object meta?
     }
 
     class Parameter {
