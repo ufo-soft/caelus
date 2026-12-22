@@ -1,6 +1,6 @@
 // #region stdio
 import { Registry, failed, ok } from '@ufo-soft/caelus'
-import { stdio } from '@ufo-soft/caelus-mcp'
+import { mcp, stdio } from '@ufo-soft/caelus-mcp'
 
 const todos: unknown[] = []
 const registry = new Registry()
@@ -28,5 +28,5 @@ registry.register({
   },
 })
 
-await stdio(registry, { name: 'todo', version: '1.0.0' })
+await stdio(mcp(registry, { name: 'todo', version: '1.0.0' }))
 // #endregion stdio

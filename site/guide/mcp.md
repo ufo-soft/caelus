@@ -13,9 +13,9 @@ The SDK and zod are peer dependencies, so the server uses the app's copies.
 
 <<< @/snippets/mcp.ts#stdio
 
-`stdio(registry, info)` serves the registry on the process's stdin and stdout, the way an MCP host
-runs a server it starts. `info` is the name and version the server reports to the host. To add it
-to Claude Code:
+`mcp(registry, info)` builds the server, and `stdio` serves it on the process's stdin and stdout, the
+way an MCP host runs a server it starts. `info` is the name and version the server reports to the
+host. To add it to Claude Code:
 
 ```sh
 claude mcp add todo -- node todo.js
@@ -129,7 +129,7 @@ each member of the list: the list has the parameter's `description`, and each me
 Caelus shows a `default` inside the schema to the host and never fills it in. For the whole arg, use the
 parameter's `default`. For a field inside it, the reader can fill it in, as a zod schema does.
 
-`mcp` throws on three kinds of schema, and `stdio` rejects, with an error that names the parameter:
+`mcp` throws on three kinds of schema, with an error that names the parameter:
 
 - One with a `$ref` that starts with `#`. The schema is nested in the tool's own, so the host would look
   for the target in the wrong place. zod writes such a `$ref` for a recursive type, and for a type

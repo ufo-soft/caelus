@@ -14,7 +14,8 @@ import { OK, render } from '@ufo-soft/caelus'
 import type { Args, Outcome, Parameter, ParameterType, Registry } from '@ufo-soft/caelus'
 
 /** Exposes the registry as an MCP server named for the app: one tool per command, all derived. Returns
- *  the SDK's server so the app can connect whatever transport it has; for the spawned-process case, stdio(). */
+ *  the SDK's server so the app can connect whatever transport it has; for the spawned-process case, hand
+ *  it to stdio(). */
 export function mcp(registry: Registry, info: Implementation): McpServer {
   // declared up front so an empty registry still answers tools/list instead of "method not found"
   const server = new McpServer(info, { capabilities: { tools: {} } })
@@ -40,19 +41,18 @@ export function mcp(registry: Registry, info: Implementation): McpServer {
   return server
 }
 
-/** The registry as an MCP server on this process's stdin and stdout, the way a host launches one.
+/** Serves a server from mcp() on this process's stdin and stdout, the way a host launches one.
  *  Resolves when the host disconnects, once every request already received has been answered; a
  *  handler that never settles keeps the process alive. Handlers must not write to stdout: that is
  *  the protocol's channel. */
 export async function stdio(
-  registry: Registry,
-  info: Implementation,
+  server: McpServer,
   stdin: Readable = process.stdin,
   stdout: Writable = process.stdout,
 ): Promise<void> {
-  const server = mcp(registry, info)
-  const closed = new Promise<void>((resolve) => (server.server.onclose = resolve))
   const transport = new StdioServerTransport(stdin, stdout)
+  // on the transport, which only this function holds: the server's onclose stays the app's to set
+  const closed = new Promise<void>((resolve) => (transport.onclose = resolve))
 
   // The SDK transport reads stdin but never notices it ending, so a host closing it would hang us.
   // Closing the moment it ends would abort any request still being answered, after its handler
@@ -61,8 +61,13 @@ export async function stdio(
   // has been handed to the stream. The close waits for none pending, then for the stream to take
   // what it was handed, since a pipe write returns before the bytes leave the process.
   const pending = new Set<RequestId>()
+  // Only a server still on this transport is closed: the app may have closed it and connected it elsewhere.
   const closeIfDone = () => {
-    if (stdin.readableEnded && pending.size === 0) stdout.write('', () => void server.close())
+    if (stdin.readableEnded && pending.size === 0) {
+      stdout.write('', () => {
+        if (server.server.transport === transport) void server.close()
+      })
+    }
   }
   transport.onmessage = (message) => {
     if (isJSONRPCRequest(message)) pending.add(message.id)
@@ -84,9 +89,12 @@ export async function stdio(
       }
     }
   }
-  stdin.once('end', closeIfDone)
 
   await server.connect(transport)
+  // After the connect, so a call the connect refuses leaves no listener behind. Then once by hand, for
+  // a stdin that had ended before this call or ended meanwhile.
+  stdin.once('end', closeIfDone)
+  closeIfDone()
   return closed
 }
 
