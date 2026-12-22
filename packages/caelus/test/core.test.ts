@@ -226,6 +226,19 @@ describe('Registry', () => {
     expect(sent).toEqual([['add', { text: 'milk' }]])
   })
 
+  it("a command's meta comes back as the app wrote it, from bind() and from forward()", () => {
+    const commands = {
+      clear: { description: 'Remove every todo', parameters: [], meta: { title: 'Clear all', group: 'Todos' } },
+    } satisfies Commands
+    const bound = new Registry()
+    bound.register(bind(commands, { clear: () => ok() }))
+    const forwarding = new Registry()
+    forwarding.register(forward(commands, async () => ok()))
+
+    expect(bound.retrieve('clear')?.command.meta).toBe(commands.clear.meta)
+    expect(forwarding.retrieve('clear')?.command.meta).toBe(commands.clear.meta)
+  })
+
   it('render() is a string as-is, other data as JSON, no data as nothing', () => {
     expect(render('added milk')).toBe('added milk')
     expect(render({ n: 1 })).toBe('{"n":1}')
