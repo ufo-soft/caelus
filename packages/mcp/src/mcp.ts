@@ -61,8 +61,13 @@ export async function stdio(
   // has been handed to the stream. The close waits for none pending, then for the stream to take
   // what it was handed, since a pipe write returns before the bytes leave the process.
   const pending = new Set<RequestId>()
+  // Only a server still on this transport is closed: the app may have closed it and connected it elsewhere.
   const closeIfDone = () => {
-    if (stdin.readableEnded && pending.size === 0) stdout.write('', () => void server.close())
+    if (stdin.readableEnded && pending.size === 0) {
+      stdout.write('', () => {
+        if (server.server.transport === transport) void server.close()
+      })
+    }
   }
   transport.onmessage = (message) => {
     if (isJSONRPCRequest(message)) pending.add(message.id)
@@ -86,8 +91,8 @@ export async function stdio(
   }
 
   await server.connect(transport)
-  // After the connect, which refuses a server already connected: a listener left by that call would
-  // close the other connection when stdin ended. Then once by hand, for an end that came meanwhile.
+  // After the connect, so a call the connect refuses leaves no listener behind. Then once by hand, for
+  // a stdin that had ended before this call or ended meanwhile.
   stdin.once('end', closeIfDone)
   closeIfDone()
   return closed

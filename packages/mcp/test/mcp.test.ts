@@ -1,3 +1,4 @@
+import { once } from 'node:events'
 import { PassThrough, Readable } from 'node:stream'
 import { describe, expect, it } from 'vitest'
 import { z } from 'zod/v4'
@@ -512,6 +513,31 @@ describe('stdio', () => {
 
     await expect(done).resolves.toBeUndefined()
     expect(out.join('')).toContain('"text":"eventually"')
+  })
+
+  it('resolves for a stdin that had already ended', async () => {
+    const stdin = new PassThrough()
+    stdin.end().resume()
+    await once(stdin, 'end')
+
+    await expect(stdio(mcp(registryOf(), INFO), stdin, new PassThrough())).resolves.toBeUndefined()
+  })
+
+  it('leaves a connection the app made after closing this one, when the old stdin ends', async () => {
+    const stdin = new PassThrough()
+    const server = mcp(slowRegistry(), INFO)
+    const done = stdio(server, stdin, new PassThrough())
+    await server.close()
+    await done
+    const [clientSide, serverSide] = InMemoryTransport.createLinkedPair()
+    await server.connect(serverSide)
+    const client = new Client({ name: 'test', version: '0' })
+    await client.connect(clientSide)
+
+    const call = client.callTool({ name: 'slow', arguments: {} })
+    stdin.end().resume()
+
+    expect(await call).toMatchObject({ content: [{ type: 'text', text: 'eventually' }] })
   })
 
   it('a call still running when stdin ends still answers before the server closes', async () => {
