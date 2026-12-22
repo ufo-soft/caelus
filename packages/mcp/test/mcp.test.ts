@@ -491,12 +491,23 @@ describe('mcp', () => {
       )
     })
 
-    it('fails the server when it is built if a hint is not a boolean', () => {
-      const hints = { readOnlyHint: 'yes' } as unknown as ReturnType<Annotate>
+    it('fails the server when it is built if a hint is not a boolean, naming each one that is not', () => {
+      const hints = { readOnlyHint: 'yes', destructiveHint: 1 } as unknown as ReturnType<Annotate>
 
       expect(() => mcp(todos(), INFO, () => hints)).toThrow(
-        'annotations of list: Invalid input: expected boolean, received string',
+        'annotations of list: readOnlyHint: Invalid input: expected boolean, received string; ' +
+          'destructiveHint: Invalid input: expected boolean, received number',
       )
+    })
+
+    it('a tool lists what the app returned when the server was built, whatever the app changes after', async () => {
+      const hints = { readOnlyHint: true }
+      const client = await connected(todos(), (_, name) => (name === 'list' ? hints : undefined))
+      hints.readOnlyHint = false
+
+      const { tools } = await client.listTools()
+
+      expect(tools.find((tool) => tool.name === 'list')?.annotations).toEqual({ readOnlyHint: true })
     })
 
     it('without the function no tool has annotations, and a host sees nothing of a meta', async () => {

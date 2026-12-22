@@ -251,6 +251,7 @@ clear Clear all
 ```
 
 Caelus reads none of it. `register` does not check it, and the CLI and MCP surfaces do not show it.
+An MCP host sees only what the app's [annotations](./mcp.md#annotations) function returns from it.
 
 `bind` and `forward` keep it, so every process that shares the descriptions reads the same `meta`.
 

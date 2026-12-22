@@ -48,7 +48,7 @@ export function mcp(registry: Registry, info: Implementation, annotate?: Annotat
         description: command.description,
         // strict: an argument no parameter describes is an error, as it is on every other surface
         inputSchema: z.strictObject(shapeOf(command.parameters)),
-        annotations: annotate && annotationsOf(name, annotate(command, name)),
+        annotations: annotate ? annotationsOf(name, annotate(command, name)) : undefined,
       },
       async (args: Args) => resultOf(await registry.invoke(name, args)),
     )
@@ -56,13 +56,18 @@ export function mcp(registry: Registry, info: Implementation, annotate?: Annotat
   return server
 }
 
-/** What the app's function returned, refused when it holds anything MCP has no annotation for. The type
- *  allows that: every annotation is optional, so a whole `meta` fits it. */
+// strict: a key MCP has no annotation for is refused
+const ANNOTATIONS = ToolAnnotationsSchema.strict()
+
+/** A checked copy of what the app's function returned, so nothing the app changes later reaches a host.
+ *  Throws on anything MCP has no annotation for. The type allows that: every annotation is optional, so a
+ *  whole `meta` fits it. */
 function annotationsOf(name: string, annotations: ToolAnnotations | undefined): ToolAnnotations | undefined {
   if (annotations === undefined) return undefined
-  const checked = ToolAnnotationsSchema.strict().safeParse(annotations)
-  if (checked.success) return annotations
-  throw new Error(`annotations of ${name}: ${checked.error.issues.map((issue) => issue.message).join('; ')}`)
+  const checked = ANNOTATIONS.safeParse(annotations)
+  if (checked.success) return checked.data
+  const problems = checked.error.issues.map((issue) => [...issue.path, issue.message].join(': '))
+  throw new Error(`annotations of ${name}: ${problems.join('; ')}`)
 }
 
 /** Serves a server from mcp() on this process's stdin and stdout, the way a host launches one.
