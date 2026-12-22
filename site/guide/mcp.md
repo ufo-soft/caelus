@@ -158,6 +158,34 @@ message as the text. For the `add` command above, a call with
 { "content": [{ "type": "text", "text": "text must not be empty" }], "isError": true }
 ```
 
+## Annotations
+
+MCP lets a server say more about a tool than its schema: that it only reads, that it may destroy
+something, a title. A host reads these to decide when to ask the user before a call. `mcp` takes a
+function that returns them for a command:
+
+<<< @/snippets/mcp-annotations.ts
+
+`mcp` calls `annotate` once for each command when it builds the server, with the command and its
+name. Here it reads the command's [`meta`](./commands.md#meta). The host is told this about the two
+tools, beside their input schemas:
+
+```json
+{ "name": "list", "description": "List the todos", "annotations": { "readOnlyHint": true } }
+{ "name": "clear", "description": "Remove every todo" }
+```
+
+A tool has no annotations when the function returns `undefined` for its command, or when `mcp` is
+given no function. MCP's defaults then apply: the tool is taken to change things, and possibly to
+destroy them.
+
+The function returns the SDK's `ToolAnnotations`: `title`, `readOnlyHint`, `destructiveHint`,
+`idempotentHint`, and `openWorldHint`.
+
+`mcp` throws when the function returns a key that is none of these, or a value of the wrong type,
+with an error that names the tool. The type does not catch this: a `meta` returned whole compiles,
+because every annotation is optional.
+
 ## Other transports
 
 `mcp(registry, info)` returns the SDK's `McpServer` with the tools registered, for any transport the

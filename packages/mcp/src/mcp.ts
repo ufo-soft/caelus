@@ -2,21 +2,32 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import {
   CancelledNotificationSchema,
+  ToolAnnotationsSchema,
   isJSONRPCErrorResponse,
   isJSONRPCRequest,
   isJSONRPCResultResponse,
 } from '@modelcontextprotocol/sdk/types.js'
-import type { CallToolResult, Implementation, JSONRPCMessage, RequestId } from '@modelcontextprotocol/sdk/types.js'
+import type {
+  CallToolResult,
+  Implementation,
+  JSONRPCMessage,
+  RequestId,
+  ToolAnnotations,
+} from '@modelcontextprotocol/sdk/types.js'
 import type { Readable, Writable } from 'node:stream'
 import { z } from 'zod/v4'
 
 import { OK, render } from '@ufo-soft/caelus'
-import type { Args, Outcome, Parameter, ParameterType, Registry } from '@ufo-soft/caelus'
+import type { Args, Command, Outcome, Parameter, ParameterType, Registry } from '@ufo-soft/caelus'
+
+/** What the app tells a host about a tool beyond its schema: MCP's hints and title. Returns nothing for a
+ *  tool that has none. mcp() throws on anything in it that MCP has no annotation for. */
+export type Annotate = (command: Command, name: string) => ToolAnnotations | undefined
 
 /** Exposes the registry as an MCP server named for the app: one tool per command, all derived. Returns
  *  the SDK's server so the app can connect whatever transport it has; for the spawned-process case, hand
  *  it to stdio(). */
-export function mcp(registry: Registry, info: Implementation): McpServer {
+export function mcp(registry: Registry, info: Implementation, annotate?: Annotate): McpServer {
   // declared up front so an empty registry still answers tools/list instead of "method not found"
   const server = new McpServer(info, { capabilities: { tools: {} } })
   // zod reads a field off whatever the arguments inherit, so a parameter named like a member of every object,
@@ -33,12 +44,25 @@ export function mcp(registry: Registry, info: Implementation): McpServer {
   for (const { name, command } of registry.all()) {
     server.registerTool(
       name,
-      // strict: an argument no parameter describes is an error, as it is on every other surface
-      { description: command.description, inputSchema: z.strictObject(shapeOf(command.parameters)) },
+      {
+        description: command.description,
+        // strict: an argument no parameter describes is an error, as it is on every other surface
+        inputSchema: z.strictObject(shapeOf(command.parameters)),
+        annotations: annotate && annotationsOf(name, annotate(command, name)),
+      },
       async (args: Args) => resultOf(await registry.invoke(name, args)),
     )
   }
   return server
+}
+
+/** What the app's function returned, refused when it holds anything MCP has no annotation for. The type
+ *  allows that: every annotation is optional, so a whole `meta` fits it. */
+function annotationsOf(name: string, annotations: ToolAnnotations | undefined): ToolAnnotations | undefined {
+  if (annotations === undefined) return undefined
+  const checked = ToolAnnotationsSchema.strict().safeParse(annotations)
+  if (checked.success) return annotations
+  throw new Error(`annotations of ${name}: ${checked.error.issues.map((issue) => issue.message).join('; ')}`)
 }
 
 /** Serves a server from mcp() on this process's stdin and stdout, the way a host launches one.
