@@ -93,7 +93,8 @@ export async function stdio(
   const close = () => {
     if (server.server.transport === transport) void server.close()
   }
-  // closed: a stdin that fails or is destroyed never ends
+  // closed: a stdin that fails or is destroyed never ends. Not destroyed: a failing stdin is destroyed before
+  // it emits its error, and closing the server in between takes the SDK's listener off stdin first.
   const closeIfDone = () => {
     // Nothing once the server has left this transport: stdout may have failed, and nobody listens to it now.
     if (server.server.transport !== transport) return

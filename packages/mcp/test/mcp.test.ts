@@ -611,6 +611,22 @@ describe('stdio', () => {
     expect(await call).toMatchObject({ content: [{ type: 'text', text: 'eventually' }] })
   })
 
+  it('leaves a connection the app made while the final write was still pending', async () => {
+    const stdin = new PassThrough()
+    const stdout = new Writable({ write: (chunk, encoding, callback) => void setTimeout(callback, 20) })
+    const server = mcp(registryOf(), INFO)
+    const done = stdio(server, stdin, stdout)
+    stdin.end().resume()
+    await once(stdin, 'end')
+    await server.close()
+    await done
+    const [, serverSide] = InMemoryTransport.createLinkedPair()
+    await server.connect(serverSide)
+    await new Promise((resolve) => setTimeout(resolve, 40))
+
+    expect(server.server.transport).toBe(serverSide)
+  })
+
   it('a call still running when stdin ends still answers before the server closes', async () => {
     const stdin = new PassThrough()
     const { done, written } = serve(slowRegistry(), stdin)
@@ -640,6 +656,14 @@ describe('stdio', () => {
     stdin.destroy()
 
     await expect(done).resolves.toBeUndefined()
+  })
+
+  it('resolves for a stdin that fails slowly, without an uncaught error', async () => {
+    const stdin = new PassThrough({ destroy: (error, callback) => setTimeout(callback, 5, error) })
+    stdin.destroy(new Error('read EIO'))
+
+    await stdio(mcp(registryOf(), INFO), stdin, new PassThrough())
+    expect(stdin.closed).toBe(true)
   })
 
   it('resolves when stdout fails, as it does when the host stops reading, and leaves no listener on it', async () => {
