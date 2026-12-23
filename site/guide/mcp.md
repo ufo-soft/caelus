@@ -25,6 +25,11 @@ claude mcp add todo -- node todo.js
 answered. It also resolves, without waiting, when a write to stdout fails, as it does when the host
 has stopped reading.
 
+A host can also stop the server with a signal and never close stdin. Claude Code does this when a
+session ends: it sends `SIGINT`, then `SIGTERM`. Node ends the process on the signal, so `stdio`
+does not resolve and the code after it does not run. An app with work to do before it exits listens
+for the signal itself.
+
 ::: warning stdout belongs to the protocol
 Over stdio, the host reads stdout as protocol messages, so anything else a handler writes there
 corrupts the stream. `console.log` writes to stdout. Log to stderr with `console.error`.
