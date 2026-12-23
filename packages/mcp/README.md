@@ -41,5 +41,7 @@ await mcp(registry, { name: 'todo', version: '1.0.0' }).connect(transport)
   and a parameter whose name starts with `no-`.
 - An `ok` outcome is one text block: its data as a string or JSON, or `ok` when there is none.
 - A `failed` outcome is its reason, marked as an error.
+- A tool has MCP annotations, such as `readOnlyHint`, when `mcp` is given a function as its third
+  argument that returns them for a command and its name.
 
 The SDK and zod are peer dependencies, so the app's copies are the ones used.

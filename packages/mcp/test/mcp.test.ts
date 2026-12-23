@@ -9,6 +9,7 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { Registry, failed, ok } from '@ufo-soft/caelus'
 import type { Args, Parameter } from '@ufo-soft/caelus'
 import { mcp, resultOf, shapeOf, stdio } from '../src/mcp.js'
+import type { Annotate } from '../src/mcp.js'
 
 const text: Parameter = { name: 'text', type: 'string', description: 'What to add' }
 const count: Parameter = { name: 'count', type: 'integer', description: 'How many' }
@@ -129,9 +130,9 @@ function registryOf(received: Args[] = []): Registry {
 }
 
 /** A client talking to mcp(registry) over the SDK's in-memory transport pair: the real protocol, no process. */
-async function connected(registry: Registry): Promise<Client> {
+async function connected(registry: Registry, annotate?: Annotate): Promise<Client> {
   const [clientSide, serverSide] = InMemoryTransport.createLinkedPair()
-  await mcp(registry, INFO).connect(serverSide)
+  await mcp(registry, INFO, annotate).connect(serverSide)
   const client = new Client({ name: 'test', version: '0' })
   await client.connect(clientSide)
   return client
@@ -445,6 +446,76 @@ describe('mcp', () => {
 
   it('carries the app name to the host', async () => {
     expect((await connected(registryOf())).getServerVersion()).toMatchObject(INFO)
+  })
+
+  describe('annotations', () => {
+    /** `list` says in its meta that it only reads, and `clear` says nothing. */
+    function todos(): Registry {
+      const registry = new Registry()
+      registry.register([
+        {
+          name: 'list',
+          command: { description: 'List the todos', parameters: [], meta: { readOnly: true, title: 'All todos' } },
+          handler: () => ok(),
+        },
+        { name: 'clear', command: { description: 'Remove every todo', parameters: [] }, handler: () => ok() },
+      ])
+      return registry
+    }
+    const readOnly: Annotate = (command) => (command.meta?.readOnly === true ? { readOnlyHint: true } : undefined)
+
+    it('a tool lists what the app returned for its command, and nothing when the app returned nothing', async () => {
+      const { tools } = await (await connected(todos(), readOnly)).listTools()
+
+      expect(tools.find((tool) => tool.name === 'list')?.annotations).toEqual({ readOnlyHint: true })
+      expect(tools.find((tool) => tool.name === 'clear')?.annotations).toBeUndefined()
+    })
+
+    it('the app is asked once for each command, with the command and its name', () => {
+      const asked: [string, string][] = []
+
+      mcp(todos(), INFO, (command, name) => {
+        asked.push([name, command.description])
+        return undefined
+      })
+
+      expect(asked).toEqual([
+        ['list', 'List the todos'],
+        ['clear', 'Remove every todo'],
+      ])
+    })
+
+    it('fails the server when it is built if the app returned a whole meta, which the type allows', () => {
+      expect(() => mcp(todos(), INFO, (command) => command.meta)).toThrow(
+        'annotations of list: Unrecognized key: "readOnly"',
+      )
+    })
+
+    it('fails the server when it is built if a hint is not a boolean, naming each one that is not', () => {
+      const hints = { readOnlyHint: 'yes', destructiveHint: 1 } as unknown as ReturnType<Annotate>
+
+      expect(() => mcp(todos(), INFO, () => hints)).toThrow(
+        'annotations of list: readOnlyHint: Invalid input: expected boolean, received string; ' +
+          'destructiveHint: Invalid input: expected boolean, received number',
+      )
+    })
+
+    it('a tool lists what the app returned when the server was built, whatever the app changes after', async () => {
+      const hints = { readOnlyHint: true }
+      const client = await connected(todos(), (_, name) => (name === 'list' ? hints : undefined))
+      hints.readOnlyHint = false
+
+      const { tools } = await client.listTools()
+
+      expect(tools.find((tool) => tool.name === 'list')?.annotations).toEqual({ readOnlyHint: true })
+    })
+
+    it('without the function no tool has annotations, and a host sees nothing of a meta', async () => {
+      const { tools } = await (await connected(todos())).listTools()
+
+      for (const tool of tools) expect(tool.annotations).toBeUndefined()
+      expect(JSON.stringify(tools)).not.toContain('All todos')
+    })
   })
 })
 
