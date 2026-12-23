@@ -70,10 +70,9 @@ function annotationsOf(name: string, annotations: ToolAnnotations | undefined): 
   throw new Error(`annotations of ${name}: ${problems.join('; ')}`)
 }
 
-/** Serves a server from mcp() on this process's stdin and stdout, the way a host launches one.
- *  Resolves when the host disconnects, once every request already received has been answered; a
- *  handler that never settles keeps the process alive. Handlers must not write to stdout: that is
- *  the protocol's channel. */
+/** Serves a server from mcp() on this process's stdin and stdout, the way a host launches one. Resolves when the
+ *  host disconnects: once every request already received is answered, or at once if stdout fails. A handler
+ *  that never settles keeps the process alive. Handlers must not write to stdout: it is the protocol's channel. */
 export async function stdio(
   server: McpServer,
   stdin: Readable = process.stdin,
@@ -91,12 +90,15 @@ export async function stdio(
   // what it was handed, since a pipe write returns before the bytes leave the process.
   const pending = new Set<RequestId>()
   // Only a server still on this transport is closed: the app may have closed it and connected it elsewhere.
+  const close = () => {
+    if (server.server.transport === transport) void server.close()
+  }
+  // closed: a stdin that fails or is destroyed never ends. Not destroyed: a failing stdin is destroyed before
+  // it emits its error, and closing the server in between takes the SDK's listener off stdin first.
   const closeIfDone = () => {
-    if (stdin.readableEnded && pending.size === 0) {
-      stdout.write('', () => {
-        if (server.server.transport === transport) void server.close()
-      })
-    }
+    // Nothing once the server has left this transport: stdout may have failed, and nobody listens to it now.
+    if (server.server.transport !== transport) return
+    if ((stdin.readableEnded || stdin.closed) && pending.size === 0) stdout.write('', close)
   }
   transport.onmessage = (message) => {
     if (isJSONRPCRequest(message)) pending.add(message.id)
@@ -123,6 +125,11 @@ export async function stdio(
   // After the connect, so a call the connect refuses leaves no listener behind. Then once by hand, for
   // a stdin that had ended before this call or ended meanwhile.
   stdin.once('end', closeIfDone)
+  stdin.once('close', closeIfDone)
+  // A stdout that fails is a host that stopped reading. No response can reach it, so nothing is waited for.
+  // The listener comes off with the close: a later failure of stdout is the app's again.
+  stdout.on('error', close)
+  void closed.then(() => stdout.off('error', close))
   closeIfDone()
   return closed
 }

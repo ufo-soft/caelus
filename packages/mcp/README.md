@@ -22,7 +22,8 @@ claude mcp add todo -- node todo.js
 ```
 
 `stdio` resolves when the host disconnects, after every request already received has been answered.
-Handlers must not write to stdout: that is the protocol's channel.
+It also resolves, without waiting, when a write to stdout fails, as it does when the host has stopped
+reading. Handlers must not write to stdout: that is the protocol's channel.
 
 For any other transport, `mcp` returns the SDK's `McpServer` with the tools registered, for the app
 to connect:
