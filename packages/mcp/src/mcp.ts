@@ -93,9 +93,11 @@ export async function stdio(
   const close = () => {
     if (server.server.transport === transport) void server.close()
   }
-  // destroyed: a stdin that fails or is destroyed never ends
+  // closed: a stdin that fails or is destroyed never ends
   const closeIfDone = () => {
-    if ((stdin.readableEnded || stdin.destroyed) && pending.size === 0) stdout.write('', close)
+    // Nothing once the server has left this transport: stdout may have failed, and nobody listens to it now.
+    if (server.server.transport !== transport) return
+    if ((stdin.readableEnded || stdin.closed) && pending.size === 0) stdout.write('', close)
   }
   transport.onmessage = (message) => {
     if (isJSONRPCRequest(message)) pending.add(message.id)

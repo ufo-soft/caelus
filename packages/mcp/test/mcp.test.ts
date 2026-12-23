@@ -633,15 +633,52 @@ describe('stdio', () => {
     expect(written()).toContain('"text":"eventually"')
   })
 
+  it('resolves when an idle stdin is destroyed after the connect', async () => {
+    const stdin = new PassThrough()
+    const { done } = serve(registryOf(), stdin)
+    await new Promise((resolve) => setImmediate(resolve))
+    stdin.destroy()
+
+    await expect(done).resolves.toBeUndefined()
+  })
+
   it('resolves when stdout fails, as it does when the host stops reading, and leaves no listener on it', async () => {
+    // a call that never settles, so stdio resolves only if the close does not wait for it
+    const registry = new Registry()
+    registry.register({
+      name: 'never',
+      command: { description: 'Never answers', parameters: [] },
+      handler: () => new Promise<never>(() => {}),
+    })
+    const callNever = line({ jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'never', arguments: {} } })
     // fails on its first write, the response to initialize, with stdin still open
     const stdout = new Writable({ write: (chunk, encoding, callback) => callback(new Error('write EPIPE')) })
     const stdin = new PassThrough()
-    const done = stdio(mcp(registryOf(), INFO), stdin, stdout)
-    stdin.write(initialize)
+    const done = stdio(mcp(registry, INFO), stdin, stdout)
+    stdin.write(initialize + initialized + callNever)
 
     await expect(done).resolves.toBeUndefined()
     expect(stdout.listenerCount('error')).toBe(0)
+  })
+
+  it('writes nothing to stdout once it has resolved, whatever stdin does after', async () => {
+    let writes = 0
+    const stdout = new Writable({
+      write: (chunk, encoding, callback) => {
+        writes++
+        callback()
+      },
+    })
+    // autoDestroy off, so the close of stdin comes after stdio has resolved on its end, as on a real pipe
+    const stdin = new PassThrough({ autoDestroy: false })
+    const done = stdio(mcp(registryOf(), INFO), stdin, stdout)
+    stdin.end()
+    await done
+    const before = writes
+    stdin.destroy()
+    await once(stdin, 'close')
+
+    expect(writes).toBe(before)
   })
 
   it('a call parsed from the final chunk, with EOF right behind it, still answers', async () => {
