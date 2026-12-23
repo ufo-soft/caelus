@@ -1,5 +1,5 @@
 import { once } from 'node:events'
-import { PassThrough, Readable } from 'node:stream'
+import { PassThrough, Readable, Writable } from 'node:stream'
 import { describe, expect, it } from 'vitest'
 import { z } from 'zod/v4'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
@@ -620,6 +620,28 @@ describe('stdio', () => {
 
     await expect(done).resolves.toBeUndefined()
     expect(written()).toContain('"text":"eventually"')
+  })
+
+  it('a stdin destroyed without ending still answers a call that is running, then resolves', async () => {
+    const stdin = new PassThrough()
+    const { done, written } = serve(slowRegistry(), stdin)
+    stdin.write(initialize + initialized + callSlow)
+    await new Promise((resolve) => setTimeout(resolve, 10))
+    stdin.destroy()
+
+    await expect(done).resolves.toBeUndefined()
+    expect(written()).toContain('"text":"eventually"')
+  })
+
+  it('resolves when stdout fails, as it does when the host stops reading, and leaves no listener on it', async () => {
+    // fails on its first write, the response to initialize, with stdin still open
+    const stdout = new Writable({ write: (chunk, encoding, callback) => callback(new Error('write EPIPE')) })
+    const stdin = new PassThrough()
+    const done = stdio(mcp(registryOf(), INFO), stdin, stdout)
+    stdin.write(initialize)
+
+    await expect(done).resolves.toBeUndefined()
+    expect(stdout.listenerCount('error')).toBe(0)
   })
 
   it('a call parsed from the final chunk, with EOF right behind it, still answers', async () => {

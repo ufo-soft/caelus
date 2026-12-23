@@ -22,7 +22,8 @@ claude mcp add todo -- node todo.js
 ```
 
 `stdio` resolves when the host closes stdin, after every request already received has been
-answered.
+answered. It also resolves, without waiting, when a write to stdout fails, as it does when the host
+has stopped reading.
 
 ::: warning stdout belongs to the protocol
 Over stdio, the host reads stdout as protocol messages, so anything else a handler writes there
