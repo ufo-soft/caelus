@@ -6,6 +6,7 @@ import { keybindings } from '@ufo-soft/caelus/keybindings'
 import type { Report } from '@ufo-soft/caelus/keybindings'
 
 import { commands } from './commands.js'
+import type { Refused } from './commands.js'
 
 // what preload.cts exposes
 declare global {
@@ -51,9 +52,13 @@ registry.register({
   },
 })
 
-// A failure can come before a forwarder runs, so each surface reports its own.
+// A failure can come before a forwarder runs, so each surface reports its own. One from a handler says
+// where the count stands, and a step that stopped has changed it, so the page shows that count.
 const report: Report = (outcome, { command }) => {
-  if (outcome.kind === FAILED) log(`${command}: ${outcome.reason}`)
+  if (outcome.kind !== FAILED) return
+  log(`${command}: ${outcome.reason}`)
+  const stands = outcome.data as Refused | undefined
+  if (stands) render(stands.count)
 }
 
 // --- surface 1: buttons, generated from the registry -------------------------
