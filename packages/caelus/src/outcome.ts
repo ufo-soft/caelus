@@ -9,7 +9,7 @@ export type Outcome<T = unknown> =
 
 export const ok = <T = null>(data: T = null as T): Outcome<T> => ({ kind: OK, data })
 
-/** Without data the outcome has no `data` key, so it is the same value it was before a failure could carry any. */
+/** Without data the outcome has no `data` key. */
 export const failed = (reason: string, data?: unknown): Outcome<never> =>
   data === undefined ? { kind: FAILED, reason } : { kind: FAILED, reason, data }
 

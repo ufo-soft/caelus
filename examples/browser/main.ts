@@ -22,8 +22,6 @@ const log = (line: string) => {
 
 let count = 0
 
-// invoke checks args against the descriptions and fills in their defaults before a handler runs,
-// whichever surface they came from. So a handler reads its args as the description declares them.
 // What a failed command has to show: where the count stands, and how many of its steps a step took.
 type Refused = { count: number }
 type Stopped = { count: number; applied: number }
@@ -35,6 +33,8 @@ const moved = (by: number) => {
   return true
 }
 
+// invoke checks args against the descriptions and fills in their defaults before a handler runs,
+// whichever surface they came from. So a handler reads its args as the description declares them.
 const adjust = (by: number) => (moved(by) ? ok(count) : failed('cannot go below zero', { count } satisfies Refused))
 
 const stopped = (applied: number, of: number) =>

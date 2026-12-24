@@ -16,8 +16,8 @@ const refusable = async (work: Promise<number>) => {
     return ok(await work)
   } catch (error) {
     if (!(error instanceof BelowZeroException)) throw error
-    const { value, applied } = error.stands
-    return failed(error.message, applied === undefined ? { count: value } : { count: value, applied })
+    const { value: count, ...rest } = error.stands
+    return failed(error.message, { count, ...rest })
   }
 }
 
