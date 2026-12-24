@@ -13,6 +13,15 @@ export const ok = <T = null>(data: T = null as T): Outcome<T> => ({ kind: OK, da
 export const failed = (reason: string, data?: unknown): Outcome<never> =>
   data === undefined ? { kind: FAILED, reason } : { kind: FAILED, reason, data }
 
+/** A value that arrived from another process as an outcome, or undefined when it is not one. */
+export function outcomeOf(value: unknown): Outcome | undefined {
+  if (typeof value !== 'object' || value === null) return undefined
+  const { kind, reason, data } = value as { kind?: unknown; reason?: unknown; data?: unknown }
+  if (kind === OK) return ok(data)
+  if (kind === FAILED && typeof reason === 'string') return failed(reason, data)
+  return undefined
+}
+
 /** Outcome data as text, the one form every surface shows: a string as-is, other data as JSON, no data as nothing. */
 export function render(data: unknown): string {
   if (data == null) return ''

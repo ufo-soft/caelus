@@ -1,4 +1,4 @@
-import { FAILED, failed } from './outcome.js'
+import { FAILED, failed, outcomeOf } from './outcome.js'
 import type { Outcome } from './outcome.js'
 import { misfitOf, strangers, validate } from './parameters.js'
 import type { Args, Parameter } from './parameters.js'
@@ -6,7 +6,7 @@ import { readArgs } from './readers.js'
 import type { Readers } from './readers.js'
 
 // listed by name, so what these files export only for each other stays out of the package's API
-export { FAILED, OK, failed, ok, render } from './outcome.js'
+export { FAILED, OK, failed, ok, outcomeOf, render } from './outcome.js'
 export type { Outcome } from './outcome.js'
 export { validate } from './parameters.js'
 export type { Args, Parameter, ParameterType } from './parameters.js'
@@ -56,9 +56,13 @@ export function bind<C extends Commands>(
 export type Send = (name: string, args: Args) => Promise<Outcome>
 
 /** Registrations for commands whose work happens in another process: every handler sends its name and args
- *  through `send` and returns whatever comes back. */
+ *  through `send` and returns the outcome that comes back. A reply that is not an outcome is a failure. */
 export function forward(commands: Commands, send: Send): Registration[] {
-  return Object.entries(commands).map(([name, command]) => ({ name, command, handler: (args) => send(name, args) }))
+  return Object.entries(commands).map(([name, command]) => ({
+    name,
+    command,
+    handler: async (args) => outcomeOf(await send(name, args)) ?? failed('the reply was not an outcome'),
+  }))
 }
 
 export class Registry {

@@ -1,7 +1,7 @@
 import { runInNewContext } from 'node:vm'
 import { describe, expect, it } from 'vitest'
 
-import { Registry, bind, failed, forward, ok, render, validate } from '../src/core.js'
+import { Registry, bind, failed, forward, ok, outcomeOf, render, validate } from '../src/core.js'
 import type { Args, Command, Commands, Handler, Parameter, Readers, Registration } from '../src/core.js'
 
 /** A registry with "doThingInCoolApp" registered. `received` captures what the
@@ -257,6 +257,27 @@ describe('Registry', () => {
     })
 
     expect(await registry.invoke('run', {})).toStrictEqual(failed('1 of 2 failed', { done: ['a'] }))
+  })
+
+  it("outcomeOf() accepts both kinds, keeps a failure's data, and is undefined for anything else", () => {
+    expect(outcomeOf({ kind: 'ok', data: 3 })).toStrictEqual(ok(3))
+    expect(outcomeOf({ kind: 'failed', reason: 'nope' })).toStrictEqual(failed('nope'))
+    expect(outcomeOf({ kind: 'failed', reason: '1 of 2 failed', data: { done: ['a'] } })).toStrictEqual(
+      failed('1 of 2 failed', { done: ['a'] }),
+    )
+
+    for (const value of [null, {}, [], 'ok', { kind: 'failed', reason: 3 }]) expect(outcomeOf(value)).toBeUndefined()
+  })
+
+  it('a forwarded reply that is not an outcome is a failure', async () => {
+    for (const reply of ['{}', 'null']) {
+      const registry = new Registry()
+      registry.register(
+        forward({ far: { description: 'Runs elsewhere', parameters: [] } }, async () => JSON.parse(reply)),
+      )
+
+      expect(await registry.invoke('far', {})).toStrictEqual(failed('the reply was not an outcome'))
+    }
   })
 
   it('render() is a string as-is, other data as JSON, no data as nothing', () => {
