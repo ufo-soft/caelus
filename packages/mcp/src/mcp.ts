@@ -194,9 +194,12 @@ function localRefs(value: unknown): string[] {
   return [...own, ...Object.values(value).flatMap(localRefs)]
 }
 
-/** An Outcome as a tool result: ok is one text block, failed is the reason marked as an error.
- *  A tool result needs some text, so no data says "ok" where the CLI prints nothing. */
+/** An Outcome as a tool result: ok is one text block, failed is the reason marked as an error, then its data
+ *  as a second block when it carries any. A tool result needs some text, so ok with no data says "ok" where
+ *  the CLI prints nothing. */
 export function resultOf(outcome: Outcome): CallToolResult {
-  if (outcome.kind === OK) return { content: [{ type: 'text', text: render(outcome.data) || 'ok' }] }
-  return { content: [{ type: 'text', text: outcome.reason }], isError: true }
+  const data = render(outcome.data)
+  if (outcome.kind === OK) return { content: [{ type: 'text', text: data || 'ok' }] }
+  const texts = data ? [outcome.reason, data] : [outcome.reason]
+  return { content: texts.map((text) => ({ type: 'text', text })), isError: true }
 }

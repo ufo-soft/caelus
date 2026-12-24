@@ -53,6 +53,11 @@ function registryOf(received: Args[] = []): Registry {
       },
     },
     { name: 'fail', command: { description: 'Always fails', parameters: [] }, handler: () => failed('nope') },
+    {
+      name: 'partial',
+      command: { description: 'Fails with data', parameters: [] },
+      handler: () => failed('1 of 2 failed', { done: ['a'] }),
+    },
     { name: 'quiet', command: { description: 'Says nothing', parameters: [] }, handler: () => ok() },
     { name: 'data', command: { description: 'Returns an object', parameters: [] }, handler: () => ok({ n: 1 }) },
   ])
@@ -354,6 +359,14 @@ describe('cli', () => {
     expect(await cli(registryOf(), ['fail'], 'app', t)).toBe(1)
     expect(t.errors()).toContain('nope')
     expect(t.written()).toBe('')
+  })
+
+  it('a failed outcome with data prints the data to stdout, the reason to stderr, and exits 1', async () => {
+    const t = io()
+
+    expect(await cli(registryOf(), ['partial'], 'app', t)).toBe(1)
+    expect(t.written()).toBe('{"done":["a"]}\n')
+    expect(t.errors()).toContain('1 of 2 failed')
   })
 
   it('null data prints nothing; other data prints as JSON', async () => {

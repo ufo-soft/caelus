@@ -9,13 +9,13 @@ export type Reader = (raw: unknown) => Outcome | Promise<Outcome>
 export type Readers = Readonly<Record<string, Reader>>
 
 /** The args, with each one that has a reader replaced by what its reader returned. An arg left out is not
- *  read. Stops at the first failure. */
+ *  read. Stops at the first failure, which keeps its data and has its reason prefixed with the arg's name. */
 export async function readArgs(readers: Readers, args: Args): Promise<Outcome<Args>> {
   let read = args
   for (const [name, reader] of Object.entries(readers)) {
     if (!Object.hasOwn(args, name)) continue
     const outcome = await reader(args[name])
-    if (outcome.kind === FAILED) return failed(`${name}: ${outcome.reason}`)
+    if (outcome.kind === FAILED) return failed(`${name}: ${outcome.reason}`, outcome.data)
     read = { ...read, [name]: outcome.data }
   }
   return ok(read)

@@ -239,6 +239,26 @@ describe('Registry', () => {
     expect(forwarding.retrieve('clear')?.command.meta).toBe(commands.clear.meta)
   })
 
+  it('failed() carries data when given some, and has no data key when given none', () => {
+    expect(failed('1 of 2 failed', { done: ['a'] })).toStrictEqual({
+      kind: 'failed',
+      reason: '1 of 2 failed',
+      data: { done: ['a'] },
+    })
+    expect(failed('nope')).toStrictEqual({ kind: 'failed', reason: 'nope' })
+  })
+
+  it("invoke returns a handler's failure with its data", async () => {
+    const registry = new Registry()
+    registry.register({
+      name: 'run',
+      command: { description: 'Run it', parameters: [] },
+      handler: () => failed('1 of 2 failed', { done: ['a'] }),
+    })
+
+    expect(await registry.invoke('run', {})).toStrictEqual(failed('1 of 2 failed', { done: ['a'] }))
+  })
+
   it('render() is a string as-is, other data as JSON, no data as nothing', () => {
     expect(render('added milk')).toBe('added milk')
     expect(render({ n: 1 })).toBe('{"n":1}')
@@ -419,6 +439,15 @@ describe('readers', () => {
 
     expect(await registry.invoke('run', { at: 'here' })).toEqual(failed('at: expected line:col'))
     expect(received).toEqual([])
+  })
+
+  it("a failed reader's data stays on the outcome", async () => {
+    const known = (raw: unknown) => (raw === 'milk' ? ok(raw) : failed('no such todo', { known: ['milk'] }))
+    const registry = registryOf([text], { text: known })
+
+    expect(await registry.invoke('run', { text: 'eggs' })).toStrictEqual(
+      failed('text: no such todo', { known: ['milk'] }),
+    )
   })
 
   it('the first failure stops: the readers after it do not run', async () => {
