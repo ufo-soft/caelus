@@ -15,6 +15,13 @@ The two processes share the commands' descriptions, in a file that holds data on
 `send` has the type `Send`: `(name, args) => Promise<Outcome>`. A transport failure should come back
 as a `failed` outcome, as above. A `send` that throws rejects the promise `invoke` returns.
 
+The forwarder checks what `send` resolves. A reply that is not an outcome becomes a failed outcome
+with the reason `the reply was not an outcome`, so `send` can return a parsed reply as it arrived, as
+above.
+
+A `send` that reads the reply before returning it checks it first with `outcomeOf`. It returns the
+outcome a value is, or `undefined` when the value is not one.
+
 Any surface works on a registry of forwarders. As a CLI:
 
 <<< @/snippets/forward-client.ts#cli
@@ -56,7 +63,10 @@ sender filled in.
 
 An outcome is plain data, so it crosses the boundary as JSON. Data a handler returns has to survive
 that trip: no functions, class instances, or `Date` objects that the other side expects back as
-they were.
+they were. That holds for the data of a failure too.
+
+The forwarder builds its outcome from the reply's `kind`, `reason`, and `data`. Any other key on the
+reply is left behind.
 
 ## Mixing local and forwarded commands
 

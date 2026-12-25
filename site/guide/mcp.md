@@ -154,6 +154,7 @@ command only: a host may refuse a tool whose input schema has the same `$id` twi
 |---|---|
 | `ok(data)` | One text block: the data as a string or JSON, or `ok` when there is none. |
 | `failed(reason)` | One text block with the reason, marked `isError`. |
+| `failed(reason, data)` | A text block with the reason, then one with the data as a string or JSON. Marked `isError`. |
 
 Invalid arguments and a handler that throws also come back as results marked `isError`, with the
 message as the text. For the `add` command above, a call with

@@ -94,7 +94,7 @@ and checked like a value written inline. One newline at its end is removed, beca
 editors add one.
 
 Only one option in a call can be `-`. Empty stdin is an error, because that is what a command that
-failed leaves in a pipe:
+failed and printed nothing leaves in a pipe:
 
 ```txt
 $ cat missing.txt | todo add --text -
@@ -116,6 +116,10 @@ outcome with no data prints nothing. The exit code is 0.
 
 A `failed` outcome prints its reason to stderr, and the exit code is 1. A missing or invalid option
 does the same, with commander's message.
+
+A `failed` outcome [with data](./commands.md#a-failure-with-data) prints the data to stdout first, as
+an `ok` outcome does, and then its reason to stderr. In a pipe, the next command receives that data.
+Check the exit code, or set `pipefail` in the shell.
 
 A handler that throws is not caught: the promise `cli` returns rejects.
 
