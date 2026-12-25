@@ -2,7 +2,7 @@ import { Readable } from 'node:stream'
 import { describe, expect, it, vi } from 'vitest'
 import { InvalidArgumentError } from 'commander'
 
-import { Registry, failed, ok } from '@ufo-soft/caelus'
+import { Registry, failed, forward, ok } from '@ufo-soft/caelus'
 import type { Args, Parameter } from '@ufo-soft/caelus'
 import { argsOf, cli, optionOf } from '../src/cli.js'
 
@@ -367,6 +367,16 @@ describe('cli', () => {
     expect(await cli(registryOf(), ['partial'], 'app', t)).toBe(1)
     expect(t.written()).toBe('{"done":["a"]}\n')
     expect(t.errors()).toContain('1 of 2 failed')
+  })
+
+  it('a forwarded reply that is not an outcome exits 1 with nothing on stdout', async () => {
+    const t = io()
+    const registry = new Registry()
+    registry.register(forward({ far: { description: 'Runs elsewhere', parameters: [] } }, async () => JSON.parse('{}')))
+
+    expect(await cli(registry, ['far'], 'app', t)).toBe(1)
+    expect(t.written()).toBe('')
+    expect(t.errors()).toContain('the reply was not an outcome')
   })
 
   it('null data prints nothing; other data prints as JSON', async () => {
