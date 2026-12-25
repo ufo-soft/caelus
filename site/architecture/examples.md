@@ -15,6 +15,11 @@ declared. A button passes no args, so each page's `step` button always fails: `a
 Every amount has to be more than zero. [Readers](../guide/commands.md#readers) check that before the
 handlers run.
 
+The counter does not go below zero. A `decrement` that would take it there is refused, and a `step`
+down stops at the first amount that would. Both are failed outcomes
+[with data](../guide/commands.md#a-failure-with-data): the count as it stands, and for `step` how many
+amounts it applied. The browser and desktop pages render the count from that data.
+
 Each page logs a success from inside its handlers or forwarders. A failure can come before either
 runs, so the surface that invoked the command logs it. A button has the outcome `invoke` returned, and
 the key listener [reports](../guide/keybindings.md#reporting-outcomes) its own.
@@ -78,6 +83,9 @@ flowchart LR
   the args as the request body. The API validates the body itself, and a refused one comes back as
   a failed outcome. The REST routes do not go through the registry, so the API's validators repeat
   the rule about amounts. The page never uses the invoke route.
+- A change the counter refuses is one exception in the service. The REST routes answer it with a
+  409, and the registry's handlers turn it into a failed outcome with data. The page receives the 409
+  through its REST client, so its failed outcome has a reason and no data.
 - The `counter` CLI is a standalone binary. Its forwarders post the name and args to the API's
   invoke route. `counter --mcp` serves the same forwarders as an MCP server over stdio.
 - The API also serves its registry as an MCP server over streamable HTTP.

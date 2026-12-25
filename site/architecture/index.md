@@ -32,6 +32,10 @@ way to show both: the CLI prints data or exits 1 with the reason, the MCP server
 block or an error result, a page renders data or shows the reason. An outcome is also plain data,
 so it crosses a process boundary as JSON unchanged.
 
+A failure can carry data as well, because a command can fail in part and still have results to show.
+Each surface puts that data where it puts the data of an `ok` outcome, and the reason where it puts a
+reason. A third kind of outcome would have given every surface a third case to handle.
+
 ## Invoke is always asynchronous
 
 `invoke` returns a promise even when the handler is synchronous. A local handler and a forwarder
@@ -62,6 +66,9 @@ flowchart LR
   forwarder -- "send(name, args)" --> remote
   remote -- "outcome" --> forwarder
 ```
+
+The forwarder checks that what came back is an outcome, and fails the call when it is not. A reply
+parsed from JSON has whatever type the app asserts, so the type alone cannot hold that.
 
 ## Packages follow dependencies
 

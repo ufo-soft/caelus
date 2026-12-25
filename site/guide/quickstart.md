@@ -28,7 +28,7 @@ code. The keymap maps the chord `alt+up` to the command's name. Both call
 ```
 
 `invoke` always returns a promise of an outcome. Check `kind` before reading `data`: a failed
-outcome has a `reason` instead.
+outcome has a `reason`, and data only when its handler passed some.
 
 ## Next
 

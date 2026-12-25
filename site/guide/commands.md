@@ -133,13 +133,35 @@ A handler returns an outcome, or a promise of one. Build it with `ok(data)` or `
 | Outcome | `kind` | Carries |
 |---|---|---|
 | `ok(data)` | `'ok'` | `data`. `ok()` with no argument carries `null`. |
-| `failed(reason)` | `'failed'` | `reason`, a string. |
+| `failed(reason, data)` | `'failed'` | `reason`, a string. `data` when the second argument is given. |
 
 `OK` and `FAILED` are exported constants for the two kinds.
 
 Return `failed` for anything the caller should see as a failure: bad args, a missing record, a
 refused operation. An exception thrown by a handler is not caught. It rejects the promise `invoke`
 returns.
+
+### A failure with data
+
+A command that fails in part has results to show and a failure to report. Pass the results as the
+second argument of `failed`:
+
+<<< @/snippets/failed-data.ts
+
+```txt
+{
+  kind: 'failed',
+  reason: '1 of 2 not found',
+  data: { removed: [ 'write the docs' ] }
+}
+```
+
+The [CLI](./cli.md#output) and the [MCP server](./mcp.md#results) show a failure's data the way they
+show the data of an `ok` outcome, and show the reason as well. A failure built without a second
+argument has no `data` key.
+
+The data of a failure is typed `unknown`. Code that reads it checks `kind` first and casts what it
+reads.
 
 ## Readers
 
@@ -163,6 +185,9 @@ handler unchanged.
 
 Readers run in the order they are listed, and the first failure stops. The second call has two bad
 args and reports one. The handler does not run after a failure.
+
+A reader's failure reaches the caller with the arg's name before its reason. Data on that failure
+stays on it.
 
 The last call fails the [check](#checking), which comes first. An arg of the wrong type never reaches
 a reader.

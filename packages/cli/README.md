@@ -29,6 +29,7 @@ $ todo --help
   `--no-name`, true when absent.
 - An option given as `-` takes its value from stdin: `todo add --text - < todo.txt`.
 - An `ok` outcome prints its data, if any: a string as-is, anything else as JSON.
-- A `failed` outcome prints its reason to stderr and exits non-zero.
+- A `failed` outcome prints its data, if any, the same way, then its reason to stderr, and exits
+  non-zero.
 
 The CLI uses the process's stdin, stdout and stderr unless an `Io` is passed as the fourth argument.

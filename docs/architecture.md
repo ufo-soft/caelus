@@ -61,6 +61,7 @@ classDiagram
     class Failed {
         +kind 'failed'
         +string reason
+        +unknown data?
     }
 
     Registry o-- "0..*" Registration : by name
