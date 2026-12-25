@@ -22,13 +22,31 @@ const log = (line: string) => {
 
 let count = 0
 
+// What a failed command has to show: where the count stands, and how many of its steps a step took.
+type Refused = { count: number }
+type Stopped = { count: number; applied: number }
+
+// The counter does not go below zero. False when a change would take it there, and then nothing changes.
+const moved = (by: number) => {
+  if (count + by < 0) return false
+  count += by
+  return true
+}
+
 // invoke checks args against the descriptions and fills in their defaults before a handler runs,
 // whichever surface they came from. So a handler reads its args as the description declares them.
-const adjust = (by: number) => ok((count += by))
+const adjust = (by: number) => (moved(by) ? ok(count) : failed('cannot go below zero', { count } satisfies Refused))
 
+const stopped = (applied: number, of: number) =>
+  failed(`stopped after ${applied} of ${of} steps: the next would go below zero`, { count, applied } satisfies Stopped)
+
+// Each amount in turn. The ones before a refused one stay applied.
 const step = (amounts: readonly number[], direction: string) => {
-  const total = amounts.reduce((sum, amount) => sum + amount, 0)
-  return ok((count += direction === 'down' ? -total : total))
+  const changes = amounts.map((amount) => (direction === 'down' ? -amount : amount))
+  for (const [applied, change] of changes.entries()) {
+    if (!moved(change)) return stopped(applied, changes.length)
+  }
+  return ok(count)
 }
 
 // What an amount has to be beyond its type. The registry runs these before a handler.
@@ -49,9 +67,13 @@ const reacting = (registration: Registration): Registration => ({
   },
 })
 
-// A failure can come before any handler runs, so each surface reports its own.
+// A failure can come before any handler runs, so each surface reports its own. One from a handler says
+// where the count stands, and a step that stopped has changed it, so the page shows that count.
 const report: Report = (outcome, { command }) => {
-  if (outcome.kind === FAILED) log(`${command}: ${outcome.reason}`)
+  if (outcome.kind !== FAILED) return
+  log(`${command}: ${outcome.reason}`)
+  const stands = outcome.data as Refused | undefined
+  if (stands) render(stands.count)
 }
 
 const registry = new Registry()

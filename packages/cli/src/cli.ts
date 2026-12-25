@@ -41,7 +41,7 @@ export async function cli(registry: Registry, argv: readonly string[], name: str
 
 /** The text of stdin when argv has a `-`, without the final newline that echo and editors add. Read before the
  *  parse, because commander does not wait for an option's parser, so a `-` that no option takes is read for too.
- *  Empty is refused: it is what a command that failed leaves in a pipe. */
+ *  Empty is refused: it is what a command that failed without data leaves in a pipe. */
 async function pipedInto(root: Command, argv: readonly string[], io: Io): Promise<string | undefined> {
   const dashes = argv.filter((arg) => /^(--[^=]+=)?-$/.test(arg))
   if (!io.in || dashes.length === 0) return undefined
@@ -68,9 +68,9 @@ function subcommand(
   for (const option of options) sub.addOption(option)
   sub.action(async (opts: OptionValues) => {
     const outcome = await registry.invoke(name, argsOf(options, opts))
-    if (outcome.kind === FAILED) return sub.error(outcome.reason)
     const text = render(outcome.data)
     if (text) io.out(text + '\n')
+    if (outcome.kind === FAILED) sub.error(outcome.reason)
   })
 }
 

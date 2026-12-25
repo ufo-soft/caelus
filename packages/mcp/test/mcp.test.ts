@@ -751,4 +751,14 @@ describe('resultOf', () => {
   it('failed is the reason, marked as an error', () => {
     expect(resultOf(failed('nope'))).toEqual({ content: [{ type: 'text', text: 'nope' }], isError: true })
   })
+
+  it('failed with data is the reason, then the data, marked as an error', () => {
+    expect(resultOf(failed('1 of 2 failed', { done: ['a'] }))).toEqual({
+      content: [
+        { type: 'text', text: '1 of 2 failed' },
+        { type: 'text', text: '{"done":["a"]}' },
+      ],
+      isError: true,
+    })
+  })
 })

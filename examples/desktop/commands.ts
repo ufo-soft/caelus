@@ -20,3 +20,7 @@ export const commands = {
     ],
   },
 } satisfies Commands
+
+/** What a failed command has to show: where the count stands, and how many of its steps a step took. */
+export type Refused = { count: number }
+export type Stopped = { count: number; applied: number }

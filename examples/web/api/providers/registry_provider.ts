@@ -1,6 +1,7 @@
 import type { ApplicationService } from '@adonisjs/core/types'
 import { Registry, bind, failed, ok } from '@ufo-soft/caelus'
 
+import BelowZeroException from '#exceptions/below_zero_exception'
 import CounterService from '#services/counter_service'
 import { commands } from '../registry/descriptions.js'
 
@@ -8,6 +9,17 @@ import { commands } from '../registry/descriptions.js'
 const positive = (raw: unknown) => ((raw as number) > 0 ? ok(raw) : failed('expected more than zero'))
 const allPositive = (raw: unknown) =>
   (raw as number[]).every((amount) => amount > 0) ? ok(raw) : failed('expected each to be more than zero')
+
+// A change the service refused is a failed outcome that says where the count stands.
+const refusable = async (work: Promise<number>) => {
+  try {
+    return ok(await work)
+  } catch (error) {
+    if (!(error instanceof BelowZeroException)) throw error
+    const { value: count, ...rest } = error.stands
+    return failed(error.message, { count, ...rest })
+  }
+}
 
 /**
  * Stands up the command registry: one per process, shared by every request. Handlers call
@@ -27,10 +39,10 @@ export default class RegistryProvider {
         bind(
           commands,
           {
-            increment: async ({ by }) => ok(await counter.adjust(by as number)),
-            decrement: async ({ by }) => ok(await counter.adjust(-(by as number))),
+            increment: ({ by }) => refusable(counter.adjust(by as number)),
+            decrement: ({ by }) => refusable(counter.adjust(-(by as number))),
             reset: async () => ok(await counter.reset()),
-            step: async ({ amounts, direction }) => ok(await counter.step(amounts as number[], direction as 'up' | 'down')),
+            step: ({ amounts, direction }) => refusable(counter.step(amounts as number[], direction as 'up' | 'down')),
           },
           { increment: { by: positive }, decrement: { by: positive }, step: { amounts: allPositive } },
         ),

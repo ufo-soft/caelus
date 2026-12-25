@@ -9,6 +9,7 @@ import { cli } from '@ufo-soft/caelus-cli'
 import { mcp, stdio } from '@ufo-soft/caelus-mcp'
 
 import { commands } from './commands.js'
+import type { Refused, Stopped } from './commands.js'
 
 export const DATABASE = join(homedir(), '.caelus-example.sqlite')
 
@@ -18,23 +19,42 @@ const allPositive = (raw: unknown) =>
   (raw as number[]).every((amount) => amount > 0) ? ok(raw) : failed('expected each to be more than zero')
 
 export function counter(): { registry: Registry; current: () => number } {
-  const db = new DatabaseSync(DATABASE)
+  // The window, the CLI and the MCP server write the same file, so a write waits for another's lock
+  // instead of failing at once.
+  const db = new DatabaseSync(DATABASE, { timeout: 5000 })
   db.exec(`
     CREATE TABLE IF NOT EXISTS counter (id INTEGER PRIMARY KEY CHECK (id = 1), value INTEGER NOT NULL);
     INSERT OR IGNORE INTO counter (id, value) VALUES (1, 0);
   `)
-  const adjust = db.prepare('UPDATE counter SET value = value + ? WHERE id = 1 RETURNING value')
+  // The counter does not go below zero. The statement checks that itself, so no other process can change
+  // the row between the check and the write.
+  const adjust = db.prepare('UPDATE counter SET value = value + ?1 WHERE id = 1 AND value + ?1 >= 0')
   const reset = db.prepare('UPDATE counter SET value = 0 WHERE id = 1 RETURNING value')
   const read = db.prepare('SELECT value FROM counter WHERE id = 1')
   const value = (row: unknown) => (row as { value: number }).value
+  const current = () => value(read.get())
+
+  // False when a change would take the counter below zero, and then nothing is written.
+  const moved = (by: number) => adjust.run(by).changes === 1
 
   // invoke checks args against the descriptions and fills in their defaults before a handler runs,
   // whichever surface they came from. So a handler reads its args as the description declares them.
-  const adjusted = (by: number) => ok(value(adjust.get(by)))
+  const adjusted = (by: number) =>
+    moved(by) ? ok(current()) : failed('cannot go below zero', { count: current() } satisfies Refused)
 
+  const stopped = (applied: number, of: number) =>
+    failed(`stopped after ${applied} of ${of} steps: the next would go below zero`, {
+      count: current(),
+      applied,
+    } satisfies Stopped)
+
+  // Each amount in turn. The ones before a refused one stay applied.
   const stepped = (amounts: readonly number[], direction: string) => {
-    const total = amounts.reduce((sum, amount) => sum + amount, 0)
-    return adjusted(direction === 'down' ? -total : total)
+    const changes = amounts.map((amount) => (direction === 'down' ? -amount : amount))
+    for (const [applied, change] of changes.entries()) {
+      if (!moved(change)) return stopped(applied, changes.length)
+    }
+    return ok(current())
   }
 
   const registry = new Registry()
@@ -50,7 +70,7 @@ export function counter(): { registry: Registry; current: () => number } {
       { increment: { by: positive }, decrement: { by: positive }, step: { amounts: allPositive } },
     ),
   )
-  return { registry, current: () => value(read.get()) }
+  return { registry, current }
 }
 
 // the name hosts register this app under, so the CLI's help and the MCP server's serverInfo say the same thing
