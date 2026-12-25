@@ -41,7 +41,8 @@ await mcp(registry, { name: 'todo', version: '1.0.0' }).connect(transport)
 - The rules are those of `@ufo-soft/caelus-cli`, with two differences: MCP accepts an empty list,
   and a parameter whose name starts with `no-`.
 - An `ok` outcome is one text block: its data as a string or JSON, or `ok` when there is none.
-- A `failed` outcome is its reason, marked as an error.
+- A `failed` outcome is its reason, then its data in a second text block when it has some, marked
+  as an error.
 - A tool has MCP annotations, such as `readOnlyHint`, when `mcp` is given a function as its third
   argument that returns them for a command and its name.
 
