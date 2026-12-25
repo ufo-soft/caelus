@@ -61,6 +61,22 @@ console. An error from the function itself is one too.
 Presses are reported in the order their commands finish. When presses overlap, a slow one can be
 reported after a later one. A command still running when the listener is removed is still reported.
 
+## Skipping presses
+
+The listener runs a bound chord wherever focus is. To say which presses it leaves alone, pass
+`attach` a predicate as its third argument, after the report function:
+
+<<< @/snippets/key-accept.ts
+
+In a text field, `/` types a slash and `cmd+s` still saves.
+
+The listener asks the predicate about each press of a bound chord, with the event and the binding,
+and invokes the command when it returns true. It does not ask about a chord that is bound to
+nothing.
+
+A press the predicate refuses is left alone. The listener does not call `preventDefault()` on it,
+invoke its command, or call the report function.
+
 ## The user keymap
 
 The source is any function that returns the user's keymap text, or a promise of it: a file read, a
@@ -156,7 +172,8 @@ types on macOS, and `cmd+shift+/`, not `cmd+?`.
 
 - A platform modifier (`mod` for `cmd` on macOS and `ctrl` elsewhere). Bind both chords.
 - Chord sequences, such as `cmd+k cmd+s`.
-- Focus context. The listener fires wherever focus is, text fields included.
+- Focus context. The listener fires wherever focus is, text fields included. The app's
+  [predicate](#skipping-presses) says which presses to skip.
 - Electron menu accelerators.
 - The `+` key. `+` joins the parts of a chord, so a chord cannot name it. On a US layout, bind
   `shift+=`.
@@ -173,5 +190,6 @@ types on macOS, and `cmd+shift+/`, not `cmd+?`.
 The handle is built from exported functions an app can use directly: `parseKeymap` reads the TOML,
 `canonical` converts a chord string, `chordOf` converts a `KeyboardEvent` to a chord and `chordsOf`
 to every chord the press matches, `resolve` merges the two
-keymaps into a table, and `attach` adds the listener. See the
+keymaps into a table, `boundTo` finds the binding a press is bound to in a table, and `attach` adds
+the listener. `boundTo` does not ask the predicate. See the
 [API reference](/api/@ufo-soft/caelus/keybindings/) for their signatures.
