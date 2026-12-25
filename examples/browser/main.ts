@@ -137,7 +137,8 @@ keymap.value = `[bindings]
 `
 
 const kb = keybindings(registry, defaults, () => keymap.value)
-kb.attach(window, report)
+// A chord pressed in the textarea is left to it: alt types a character or moves the caret there.
+kb.attach(window, report, (e) => e.target !== keymap)
 
 const cell = (textContent: string) => Object.assign(document.createElement('td'), { textContent })
 

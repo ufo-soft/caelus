@@ -24,6 +24,9 @@ Each page logs a success from inside its handlers or forwarders. A failure can c
 runs, so the surface that invoked the command logs it. A button has the outcome `invoke` returned, and
 the key listener [reports](../guide/keybindings.md#reporting-outcomes) its own.
 
+Each page's key listener [skips](../guide/keybindings.md#skipping-presses) a press made in the keymap
+textarea, so a chord typed there reaches the textarea.
+
 ## Browser
 
 [`examples/browser`](https://github.com/ufo-soft/caelus/tree/main/examples/browser): one process.

@@ -31,7 +31,8 @@ What Caelus does not do, as of this version.
 
 - No platform modifier (`mod`). Bind the `cmd` and `ctrl` chords separately.
 - No chord sequences, such as `cmd+k cmd+s`.
-- No focus context: the listener fires wherever focus is, text fields included.
+- No focus context: the listener fires wherever focus is, text fields included. The app's
+  [predicate](../guide/keybindings.md#skipping-presses) says which presses to skip.
 - No Electron menu accelerators.
 - `alt` chords are read by physical key position on a US layout.
 - The table resolves against the registry when it is built. Commands registered later need a
@@ -42,7 +43,8 @@ What Caelus does not do, as of this version.
 - Readers do not run when the table is built. A binding whose args a reader refuses stays in the
   table, and fails when its chord is pressed.
 - The listener [reports](../guide/keybindings.md#reporting-outcomes) only presses that have an
-  outcome. It does not report a chord that is bound to nothing, or a handler or reader that throws.
+  outcome. It does not report a chord that is bound to nothing, a press the predicate refused, or a
+  handler or reader that throws.
 
 ## CLI and MCP
 
