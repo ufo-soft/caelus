@@ -266,7 +266,13 @@ describe('Registry', () => {
       failed('1 of 2 failed', { done: ['a'] }),
     )
 
-    for (const value of [null, {}, [], 'ok', { kind: 'failed', reason: 3 }]) expect(outcomeOf(value)).toBeUndefined()
+    const others = [null, {}, [], 'ok', { kind: 'failed', reason: 3 }, { kind: 'pending', reason: 'nope' }]
+    for (const value of others) expect(outcomeOf(value)).toBeUndefined()
+  })
+
+  it('outcomeOf() builds the outcome anew: an ok without data has null, and other keys are left behind', () => {
+    expect(outcomeOf({ kind: 'ok' })).toStrictEqual(ok(null))
+    expect(outcomeOf({ kind: 'ok', data: 1, trace: 't' })).toStrictEqual(ok(1))
   })
 
   it('a forwarded reply that is not an outcome is a failure', async () => {
@@ -278,6 +284,14 @@ describe('Registry', () => {
 
       expect(await registry.invoke('far', {})).toStrictEqual(failed('the reply was not an outcome'))
     }
+  })
+
+  it('a send that rejects makes the invoke reject with the same error', async () => {
+    const down = new Error('socket closed')
+    const registry = new Registry()
+    registry.register(forward({ far: { description: 'Runs elsewhere', parameters: [] } }, () => Promise.reject(down)))
+
+    await expect(registry.invoke('far', {})).rejects.toBe(down)
   })
 
   it('render() is a string as-is, other data as JSON, no data as nothing', () => {

@@ -13,7 +13,7 @@ export const ok = <T = null>(data: T = null as T): Outcome<T> => ({ kind: OK, da
 export const failed = (reason: string, data?: unknown): Outcome<never> =>
   data === undefined ? { kind: FAILED, reason } : { kind: FAILED, reason, data }
 
-/** A value that arrived from another process as an outcome, or undefined when it is not one. */
+/** The outcome a value from another process is, or undefined when it is not one. */
 export function outcomeOf(value: unknown): Outcome | undefined {
   if (typeof value !== 'object' || value === null) return undefined
   const { kind, reason, data } = value as { kind?: unknown; reason?: unknown; data?: unknown }
