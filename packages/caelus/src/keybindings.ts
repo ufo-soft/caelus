@@ -198,12 +198,22 @@ export type KeyTarget = Pick<EventTarget, 'addEventListener' | 'removeEventListe
 /** Tells the app how a key press turned out. The app supplies it: a log, a toast, a status line. */
 export type Report = (outcome: Outcome, binding: Binding) => void
 
+/** Says whether a press runs its binding. The app supplies it: not in a text field, not under a dialog. */
+export type Accept = (e: KeyboardEvent, binding: Binding) => boolean
+
 /** One keydown listener; reads the table through a thunk so a reload is just a swap. A press invokes the
- *  first of its chords that is bound, and the outcome is reported. Returns the detach. */
-export function attach(table: () => Table, registry: Registry, target: KeyTarget = window, report: Report = () => {}) {
+ *  first of its chords that is bound, unless `accept` refuses it, and the outcome is reported. A refused
+ *  press is left alone. Returns the detach. */
+export function attach(
+  table: () => Table,
+  registry: Registry,
+  target: KeyTarget = window,
+  report: Report = () => {},
+  accept: Accept = () => true,
+) {
   const listener = (e: Event) => {
     const binding = boundTo(e as KeyboardEvent, table())
-    if (!binding) return
+    if (!binding || !accept(e as KeyboardEvent, binding)) return
     e.preventDefault()
     return registry.invoke(binding.command, binding.args).then((outcome) => report(outcome, binding))
   }
@@ -212,7 +222,7 @@ export function attach(table: () => Table, registry: Registry, target: KeyTarget
 }
 
 /** The binding a press is bound to: that of the first of its chords the table holds. */
-function boundTo(e: KeyboardEvent, table: Table): Binding | undefined {
+export function boundTo(e: KeyboardEvent, table: Table): Binding | undefined {
   return chordsOf(e)
     .map((name) => table.get(name))
     .find((found) => found !== undefined)
@@ -224,8 +234,9 @@ export type Source = () => string | Promise<string>
 export interface Keybindings {
   /** The current resolved table. Replaced wholesale on a successful reload, never mutated. */
   readonly table: Table
-  /** Adds the keydown listener, which reports each press of a bound chord to `report`; returns the detach. */
-  attach(target?: KeyTarget, report?: Report): () => void
+  /** Adds the keydown listener, which reports each press of a bound chord to `report`, and leaves alone a
+   *  press `accept` refuses; returns the detach. */
+  attach(target?: KeyTarget, report?: Report, accept?: Accept): () => void
   /** Re-reads the source and swaps the table. On failure the previous table stays and the reason is returned. */
   reload(): Promise<Outcome<Table>>
 }
@@ -250,7 +261,7 @@ export function keybindings(registry: Registry, defaults: Keymap, source?: Sourc
     get table() {
       return table
     },
-    attach: (target, report) => attach(() => table, registry, target, report),
+    attach: (target, report, accept) => attach(() => table, registry, target, report, accept),
     reload,
   }
 }

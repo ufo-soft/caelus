@@ -2,7 +2,17 @@ import { describe, expect, it } from 'vitest'
 
 import { FAILED, Registry, failed, ok } from '../src/core.js'
 import type { Args, Outcome, Parameter } from '../src/core.js'
-import { UNBIND, attach, canonical, chordOf, chordsOf, keybindings, parseKeymap, resolve } from '../src/keybindings.js'
+import {
+  UNBIND,
+  attach,
+  boundTo,
+  canonical,
+  chordOf,
+  chordsOf,
+  keybindings,
+  parseKeymap,
+  resolve,
+} from '../src/keybindings.js'
 import type { Binding, Keymap, Report } from '../src/keybindings.js'
 
 /** A resolved binding, as a table holds it. */
@@ -686,6 +696,108 @@ describe('attach', () => {
 
     expect(() => t.press(ev('n', 'KeyN', { meta: true }))).toThrow('no table')
   })
+
+  it('leaves a press its predicate refuses alone: no invoke, no preventDefault, no report', async () => {
+    const fired: string[] = []
+    const { reports, report } = reporter()
+    const table = new Map([['cmd+n', bound('open')]])
+    const refusing = () => false
+    const t = target()
+    attach(() => table, registryOf(['open'], fired), t, report, refusing)
+
+    expect(t.press(ev('n', 'KeyN', { meta: true }))).toBe(false)
+
+    await t.settled()
+    expect(fired).toEqual([])
+    expect(reports).toEqual([])
+  })
+
+  it('asks its predicate only about a press that is bound, with the event and the binding', () => {
+    const binding = bound('open')
+    const asked: [KeyboardEvent, Binding][] = []
+    const asking = (e: KeyboardEvent, found: Binding) => (asked.push([e, found]), true)
+    const t = target()
+    attach(() => new Map([['cmd+n', binding]]), registryOf(['open']), t, undefined, asking)
+    const pressed = ev('n', 'KeyN', { meta: true })
+
+    t.press(ev('x', 'KeyX', { meta: true }))
+    t.press(pressed)
+
+    expect(asked).toHaveLength(1)
+    expect(asked[0][0]).toBe(pressed)
+    expect(asked[0][1]).toBe(binding)
+  })
+
+  it('runs the presses its predicate accepts, which can tell them apart by binding', () => {
+    const fired: string[] = []
+    const table = new Map([
+      ['cmd+n', bound('open')],
+      ['cmd+w', bound('close')],
+    ])
+    const closing = (_e: KeyboardEvent, { command }: Binding) => command === 'close'
+    const t = target()
+    attach(() => table, registryOf(['open', 'close'], fired), t, undefined, closing)
+
+    expect(t.press(ev('n', 'KeyN', { meta: true }))).toBe(false)
+    expect(t.press(ev('w', 'KeyW', { meta: true }))).toBe(true)
+    expect(fired).toEqual(['close'])
+  })
+
+  it('does not fall back to the typed symbol when its predicate refuses the unshifted-key chord', () => {
+    const fired: string[] = []
+    const asked: string[] = []
+    const table = new Map([
+      ['!', bound('close')],
+      ['shift+1', bound('open')],
+    ])
+    const refusing = (_e: KeyboardEvent, { command }: Binding) => (asked.push(command), false)
+    const t = target()
+    attach(() => table, registryOf(['open', 'close'], fired), t, undefined, refusing)
+
+    expect(t.press(ev('!', 'Digit1', { shift: true }))).toBe(false)
+    expect(fired).toEqual([])
+    expect(asked).toEqual(['open'])
+  })
+
+  it('an error from its predicate is thrown from the listener, and the command does not run', () => {
+    const fired: string[] = []
+    const t = target()
+    const broken = () => {
+      throw new Error('no answer')
+    }
+    attach(() => new Map([['cmd+n', bound('open')]]), registryOf(['open'], fired), t, undefined, broken)
+
+    expect(() => t.press(ev('n', 'KeyN', { meta: true }))).toThrow('no answer')
+    expect(fired).toEqual([])
+  })
+})
+
+describe('boundTo', () => {
+  it('is the binding a press is bound to, and undefined when it is bound to nothing', () => {
+    const open = bound('open')
+    const table = new Map([['cmd+n', open]])
+
+    expect(boundTo(ev('n', 'KeyN', { meta: true }), table)).toBe(open)
+    expect(boundTo(ev('x', 'KeyX', { meta: true }), table)).toBeUndefined()
+    expect(boundTo(ev('Meta', 'MetaLeft', { meta: true }), table)).toBeUndefined()
+  })
+
+  it('takes the unshifted-key chord over the typed symbol, and the typed symbol when only it is bound', () => {
+    const open = bound('open')
+    const close = bound('close')
+    const press = () => ev('!', 'Digit1', { shift: true })
+
+    expect(
+      boundTo(
+        press(),
+        new Map([
+          ['!', close],
+          ['shift+1', open],
+        ]),
+      ),
+    ).toBe(open)
+    expect(boundTo(press(), new Map([['!', close]]))).toBe(close)
+  })
 })
 
 describe('keybindings', () => {
@@ -798,6 +910,18 @@ describe('keybindings', () => {
 
     await t.settled()
     expect(reports).toEqual([[ok(), bound('open')]])
+  })
+
+  it('its attach takes the predicate too, and hands it the event and the binding', () => {
+    const fired: string[] = []
+    const keys = keybindings(registryOf(['open', 'close'], fired), { ...defaults, 'cmd+w': 'close' })
+    const closing = (e: KeyboardEvent, { command }: Binding) => e.key === 'w' && command === 'close'
+    const t = target()
+    keys.attach(t, undefined, closing)
+
+    expect(t.press(cmdN())).toBe(false)
+    expect(t.press(ev('w', 'KeyW', { meta: true }))).toBe(true)
+    expect(fired).toEqual(['close'])
   })
 
   it('the attached listener sees the swapped table after reload', async () => {

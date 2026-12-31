@@ -10,7 +10,8 @@ pressed chord maps to.
 and returns a function that removes it. To listen on another element, pass it to `attach`.
 
 When the pressed chord is in the table, the listener calls `preventDefault()` on the event and
-invokes the command with the binding's args.
+invokes the command with the binding's args. A [predicate](#skipping-presses) can refuse the press
+first.
 
 ## Bindings
 
@@ -47,19 +48,43 @@ Pressing `cmd+l` logs:
 openList: list: no such list
 ```
 
-The listener calls the function after every press of a bound chord, with the outcome and the binding.
+The listener calls the function after every press that invokes a command, with the outcome and the
+binding.
 The outcome is `ok` or `failed`, so the function picks out the ones it wants. The binding says which
 command the press invoked, and with which args.
 
 [Readers](./commands.md#readers) run at the press, not when the table is built. That is why the
 misspelled list above is still in the table.
 
-The function is not called for a chord that is bound to nothing. It is not called when a handler or a
-reader throws, either. The error is then an unhandled rejection, which the browser logs to the
-console. An error from the function itself is one too.
+The function is not called for a chord that is bound to nothing, or for a press a predicate refuses.
+It is not called when a handler or a reader throws, either. The error is then an unhandled rejection,
+which the browser logs to the console. An error from the function itself is one too.
 
 Presses are reported in the order their commands finish. When presses overlap, a slow one can be
 reported after a later one. A command still running when the listener is removed is still reported.
+
+## Skipping presses
+
+The listener runs a bound chord wherever focus is. To say which presses it leaves alone, pass
+`attach` a predicate as its third argument, after the report function:
+
+<<< @/snippets/key-accept.ts
+
+In a text field, `/` types a slash and `cmd+s` still saves.
+
+The listener asks the predicate about each press of a bound chord, with the event and the binding,
+and invokes the command when it returns true. It does not ask about a chord that is bound to
+nothing.
+
+A press the predicate refuses is left alone. The listener does not call `preventDefault()` on it,
+invoke its command, or call the report function.
+
+One press can match [two chords](#chords), such as `shift+1` and `!`. The predicate is asked about
+the first of them that is bound. When it refuses that binding, the listener does not try the other
+chord.
+
+An error the predicate throws is thrown from the listener. The command does not run, and the browser
+handles the press as it would with no listener.
 
 ## The user keymap
 
@@ -156,7 +181,10 @@ types on macOS, and `cmd+shift+/`, not `cmd+?`.
 
 - A platform modifier (`mod` for `cmd` on macOS and `ctrl` elsewhere). Bind both chords.
 - Chord sequences, such as `cmd+k cmd+s`.
-- Focus context. The listener fires wherever focus is, text fields included.
+- Focus context. The listener fires wherever focus is, text fields included. An app can pass a
+  [predicate](#skipping-presses) that says which presses to skip.
+- A second chance for a refused press. When a press matches two chords and a predicate refuses the
+  first one bound, the other is not tried.
 - Electron menu accelerators.
 - The `+` key. `+` joins the parts of a chord, so a chord cannot name it. On a US layout, bind
   `shift+=`.
@@ -173,5 +201,6 @@ types on macOS, and `cmd+shift+/`, not `cmd+?`.
 The handle is built from exported functions an app can use directly: `parseKeymap` reads the TOML,
 `canonical` converts a chord string, `chordOf` converts a `KeyboardEvent` to a chord and `chordsOf`
 to every chord the press matches, `resolve` merges the two
-keymaps into a table, and `attach` adds the listener. See the
+keymaps into a table, `boundTo` finds the binding a press is bound to in a table, and `attach` adds
+the listener. `boundTo` does not ask the predicate. See the
 [API reference](/api/@ufo-soft/caelus/keybindings/) for their signatures.
