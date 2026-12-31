@@ -10,7 +10,8 @@ pressed chord maps to.
 and returns a function that removes it. To listen on another element, pass it to `attach`.
 
 When the pressed chord is in the table, the listener calls `preventDefault()` on the event and
-invokes the command with the binding's args.
+invokes the command with the binding's args. A [predicate](#skipping-presses) can refuse the press
+first.
 
 ## Bindings
 
@@ -47,16 +48,17 @@ Pressing `cmd+l` logs:
 openList: list: no such list
 ```
 
-The listener calls the function after every press of a bound chord, with the outcome and the binding.
+The listener calls the function after every press that invokes a command, with the outcome and the
+binding.
 The outcome is `ok` or `failed`, so the function picks out the ones it wants. The binding says which
 command the press invoked, and with which args.
 
 [Readers](./commands.md#readers) run at the press, not when the table is built. That is why the
 misspelled list above is still in the table.
 
-The function is not called for a chord that is bound to nothing. It is not called when a handler or a
-reader throws, either. The error is then an unhandled rejection, which the browser logs to the
-console. An error from the function itself is one too.
+The function is not called for a chord that is bound to nothing, or for a press a predicate refuses.
+It is not called when a handler or a reader throws, either. The error is then an unhandled rejection,
+which the browser logs to the console. An error from the function itself is one too.
 
 Presses are reported in the order their commands finish. When presses overlap, a slow one can be
 reported after a later one. A command still running when the listener is removed is still reported.
@@ -76,6 +78,13 @@ nothing.
 
 A press the predicate refuses is left alone. The listener does not call `preventDefault()` on it,
 invoke its command, or call the report function.
+
+One press can match [two chords](#chords), such as `shift+1` and `!`. The predicate is asked about
+the first of them that is bound. When it refuses that binding, the listener does not try the other
+chord.
+
+An error the predicate throws is thrown from the listener. The command does not run, and the browser
+handles the press as it would with no listener.
 
 ## The user keymap
 
@@ -172,8 +181,10 @@ types on macOS, and `cmd+shift+/`, not `cmd+?`.
 
 - A platform modifier (`mod` for `cmd` on macOS and `ctrl` elsewhere). Bind both chords.
 - Chord sequences, such as `cmd+k cmd+s`.
-- Focus context. The listener fires wherever focus is, text fields included. The app's
-  [predicate](#skipping-presses) says which presses to skip.
+- Focus context. The listener fires wherever focus is, text fields included. An app can pass a
+  [predicate](#skipping-presses) that says which presses to skip.
+- A second chance for a refused press. When a press matches two chords and a predicate refuses the
+  first one bound, the other is not tried.
 - Electron menu accelerators.
 - The `+` key. `+` joins the parts of a chord, so a chord cannot name it. On a US layout, bind
   `shift+=`.

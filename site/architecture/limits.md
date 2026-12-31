@@ -31,8 +31,11 @@ What Caelus does not do, as of this version.
 
 - No platform modifier (`mod`). Bind the `cmd` and `ctrl` chords separately.
 - No chord sequences, such as `cmd+k cmd+s`.
-- No focus context: the listener fires wherever focus is, text fields included. The app's
-  [predicate](../guide/keybindings.md#skipping-presses) says which presses to skip.
+- No focus context: the listener fires wherever focus is, text fields included. An app can pass a
+  [predicate](../guide/keybindings.md#skipping-presses) that says which presses to skip.
+- A press can match two chords, such as `shift+1` and `!`. When a predicate refuses the first one
+  bound, the listener does not try the other: the press runs nothing, though its second chord is bound
+  to a command the predicate would accept.
 - No Electron menu accelerators.
 - `alt` chords are read by physical key position on a US layout.
 - The table resolves against the registry when it is built. Commands registered later need a

@@ -742,6 +742,34 @@ describe('attach', () => {
     expect(t.press(ev('w', 'KeyW', { meta: true }))).toBe(true)
     expect(fired).toEqual(['close'])
   })
+
+  it('does not fall back to the typed symbol when its predicate refuses the unshifted-key chord', () => {
+    const fired: string[] = []
+    const asked: string[] = []
+    const table = new Map([
+      ['!', bound('close')],
+      ['shift+1', bound('open')],
+    ])
+    const refusing = (_e: KeyboardEvent, { command }: Binding) => (asked.push(command), false)
+    const t = target()
+    attach(() => table, registryOf(['open', 'close'], fired), t, undefined, refusing)
+
+    expect(t.press(ev('!', 'Digit1', { shift: true }))).toBe(false)
+    expect(fired).toEqual([])
+    expect(asked).toEqual(['open'])
+  })
+
+  it('an error from its predicate is thrown from the listener, and the command does not run', () => {
+    const fired: string[] = []
+    const t = target()
+    const broken = () => {
+      throw new Error('no answer')
+    }
+    attach(() => new Map([['cmd+n', bound('open')]]), registryOf(['open'], fired), t, undefined, broken)
+
+    expect(() => t.press(ev('n', 'KeyN', { meta: true }))).toThrow('no answer')
+    expect(fired).toEqual([])
+  })
 })
 
 describe('boundTo', () => {
@@ -884,14 +912,16 @@ describe('keybindings', () => {
     expect(reports).toEqual([[ok(), bound('open')]])
   })
 
-  it('its attach takes the predicate too', () => {
+  it('its attach takes the predicate too, and hands it the event and the binding', () => {
     const fired: string[] = []
-    const keys = keybindings(registryOf(['open'], fired), defaults)
+    const keys = keybindings(registryOf(['open', 'close'], fired), { ...defaults, 'cmd+w': 'close' })
+    const closing = (e: KeyboardEvent, { command }: Binding) => e.key === 'w' && command === 'close'
     const t = target()
-    keys.attach(t, undefined, () => false)
+    keys.attach(t, undefined, closing)
 
     expect(t.press(cmdN())).toBe(false)
-    expect(fired).toEqual([])
+    expect(t.press(ev('w', 'KeyW', { meta: true }))).toBe(true)
+    expect(fired).toEqual(['close'])
   })
 
   it('the attached listener sees the swapped table after reload', async () => {
