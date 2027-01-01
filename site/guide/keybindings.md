@@ -70,7 +70,8 @@ The listener runs a bound chord wherever focus is. To say which presses it leave
 
 <<< @/snippets/key-accept.ts
 
-In a text field, `/` types a slash and `cmd+s` still saves.
+In a text field, `/` types a slash and `cmd+s` still saves. `:read-write` is the browser's test for
+what the user can type in.
 
 The listener asks the predicate about each press of a bound chord, with the event and the binding,
 and invokes the command when it returns true. It does not ask about a chord that is bound to
@@ -85,6 +86,51 @@ chord.
 
 An error the predicate throws is thrown from the listener. The command does not run, and the browser
 handles the press as it would with no listener.
+
+### Presses that belong to focus
+
+The listener calls `preventDefault()` on every press of a bound chord. With a fixed keymap of `cmd`
+and `ctrl` chords, that seldom shows. It shows once users write their own keymap, because a user can
+bind any key:
+
+- With `escape` bound, Escape in an open dialog runs the command, and the dialog stays open.
+- With `enter` bound, Enter on a focused button runs the command, and the button is not pressed.
+- With `s` bound, the letter cannot be typed in a text field.
+
+Those presses belong to what has focus, and the predicate is where the app says so. Caelus has no
+test of its own for them. A browser cannot be asked whether an element will use a key, and which
+elements use keys depends on the app: its fields, its dialogs and its component library.
+
+This predicate is a place to start:
+
+<<< @/snippets/key-owned.ts#predicate
+
+| What has focus                                            | Keys the predicate leaves to it |
+| --------------------------------------------------------- | ------------------------------- |
+| A field the user can type in, or a `<select>`             | Every key                       |
+| Anything inside one of the app's dialogs or menus         | Every key                       |
+| Anything Tab reaches, such as a button, a link, a checkbox | Enter and Space                 |
+| Anything else, such as the page body                      | None                            |
+
+It has three tests, and an app changes each to fit its own page:
+
+- `:read-write` is the browser's test for what the user can type in. It matches a text input, a
+  `<textarea>` and editable content, and not a checkbox, a button or a `readonly` input.
+- The overlay selector is the app's own list. The browser knows a `<dialog>`. It does not know a
+  dialog or a menu that a component library builds: such an element carries a `role`, and a role
+  gives it no behavior in the browser.
+- `tabIndex` is 0 or more for what Tab reaches, and -1 for the page body and for plain text.
+
+The predicate leaves these cases out, and an app that has one adds a test for it:
+
+- A popover that its button opened. Focus stays on the button, outside the popover, so a bound
+  Escape runs its command and the popover stays open.
+- A control that uses other keys, such as the arrow keys of a slider or a radio group.
+- An element that takes focus with `tabindex="-1"`, such as a button in a toolbar that moves focus
+  with the arrow keys. A bound Enter runs its command and the button is not pressed.
+- Anything inside a web component's shadow root. The press names the component as its target.
+- Enter with `cmd` or `ctrl` held. On a focused button the predicate refuses it, so a chord such as
+  `cmd+enter` does not run there.
 
 ## The user keymap
 
@@ -182,7 +228,8 @@ types on macOS, and `cmd+shift+/`, not `cmd+?`.
 - A platform modifier (`mod` for `cmd` on macOS and `ctrl` elsewhere). Bind both chords.
 - Chord sequences, such as `cmd+k cmd+s`.
 - Focus context. The listener fires wherever focus is, text fields included. An app can pass a
-  [predicate](#skipping-presses) that says which presses to skip.
+  [predicate](#skipping-presses) that says which presses to skip, and the guide has
+  [one to start from](#presses-that-belong-to-focus).
 - A second chance for a refused press. When a press matches two chords and a predicate refuses the
   first one bound, the other is not tried.
 - Electron menu accelerators.

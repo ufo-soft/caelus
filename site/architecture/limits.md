@@ -33,6 +33,9 @@ What Caelus does not do, as of this version.
 - No chord sequences, such as `cmd+k cmd+s`.
 - No focus context: the listener fires wherever focus is, text fields included. An app can pass a
   [predicate](../guide/keybindings.md#skipping-presses) that says which presses to skip.
+- No test for the presses that belong to what has focus, such as Escape in a dialog or Enter on a
+  button. Which elements use which keys depends on the app, so the rule is the app's. The guide has
+  [a predicate to start from](../guide/keybindings.md#presses-that-belong-to-focus).
 - A press can match two chords, such as `shift+1` and `!`. When a predicate refuses the first one
   bound, the listener does not try the other: the press runs nothing, though its second chord is bound
   to a command the predicate would accept.

@@ -9,7 +9,6 @@ registry.register([
 
 const kb = keybindings(registry, { '/': 'search', 'cmd+s': 'save' })
 
-const typing = (e: KeyboardEvent) =>
-  e.target instanceof HTMLElement && (e.target.isContentEditable || e.target.matches('input, textarea'))
+const typing = (e: KeyboardEvent) => e.target instanceof Element && e.target.matches(':read-write')
 
 kb.attach(window, undefined, (e, { command }) => command === 'save' || !typing(e))
