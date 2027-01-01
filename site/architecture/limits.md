@@ -45,9 +45,9 @@ What Caelus does not do, as of this version.
   was dropped.
 - Readers do not run when the table is built. A binding whose args a reader refuses stays in the
   table, and fails when its chord is pressed.
-- `chordsFor` compares args as the keymap wrote them, with no default filled in. A chord bound with
-  an arg equal to its parameter's default is not among the chords of the command name alone, though
-  a press of it does the same thing.
+- `chordsFor` compares args as the keymap wrote them, with no default filled in. Args that leave a
+  parameter out and args that give it its default are different args to `chordsFor`, though a press
+  runs the same thing.
 - The listener [reports](../guide/keybindings.md#reporting-outcomes) only presses that have an
   outcome. It does not report a chord that is bound to nothing, a press the predicate refused, or a
   handler or reader that throws.

@@ -831,6 +831,25 @@ describe('chordsFor', () => {
     expect(chordsFor(reordered, table)).toEqual(['alt+1'])
   })
 
+  it('compares the items of a list as it compares args', () => {
+    const table = new Map([['alt+1', bound('step', { stops: [{ at: 1, fast: true }] })]])
+
+    expect(chordsFor(bound('step', { stops: [{ fast: true, at: 1 }] }), table)).toEqual(['alt+1'])
+    expect(chordsFor(bound('step', { stops: [{ fast: true, at: 2 }] }), table)).toEqual([])
+  })
+
+  it('tells a number from its digits, and null from an empty table and from a list', () => {
+    const table = new Map([
+      ['alt+1', bound('step', { by: 1 })],
+      ['alt+2', bound('note', { about: {} })],
+      ['alt+3', bound('note', { about: [1] })],
+      ['alt+4', bound('note', { about: null })],
+    ])
+
+    expect(chordsFor(bound('step', { by: '1' }), table)).toEqual([])
+    expect(chordsFor(bound('note', { about: null }), table)).toEqual(['alt+4'])
+  })
+
   it('takes the items of a list in their order alone', () => {
     const table = new Map([['alt+1', bound('step', { amounts: [1, 2] })]])
 
@@ -839,10 +858,27 @@ describe('chordsFor', () => {
     expect(chordsFor(bound('step', { amounts: { 0: 1, 1: 2 } }), table)).toEqual([])
   })
 
-  it('does not take an arg under one name for an arg under another', () => {
-    const table = new Map([['alt+1', bound('step', { by: undefined })]])
+  it('takes an arg that holds undefined as one left out, in the entry and in the table, at any depth', () => {
+    const table = new Map([
+      ['alt+1', bound('step')],
+      ['alt+2', bound('step', { by: undefined })],
+      ['alt+3', bound('note', { about: { topic: 'keys' } })],
+    ])
 
-    expect(chordsFor(bound('step', { to: undefined }), table)).toEqual([])
+    expect(chordsFor('step', table)).toEqual(['alt+1', 'alt+2'])
+    expect(chordsFor(bound('step', { to: undefined }), table)).toEqual(['alt+1', 'alt+2'])
+    expect(chordsFor(bound('note', { about: { topic: 'keys', page: undefined } }), table)).toEqual(['alt+3'])
+  })
+
+  it('does not take an arg under one name for an arg under another, nor for what an object inherits', () => {
+    const ownProto: unknown = JSON.parse('{ "__proto__": {} }')
+    const table = new Map([
+      ['alt+1', bound('step', { by: 1 })],
+      ['alt+2', bound('note', { about: ownProto })],
+    ])
+
+    expect(chordsFor(bound('step', { to: 1 }), table)).toEqual([])
+    expect(chordsFor(bound('note', { about: { topic: 'keys' } }), table)).toEqual([])
   })
 
   it('compares the command and the args, whatever else a binding in the table holds', () => {

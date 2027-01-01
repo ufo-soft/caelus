@@ -228,7 +228,7 @@ export function boundTo(e: KeyboardEvent, table: Table): Binding | undefined {
     .find((found) => found !== undefined)
 }
 
-/** The chords that run a keymap entry: each chord the table binds to that command with those args, in the
+/** The chords bound to a keymap entry: each chord the table binds to that command with those args, in the
  *  table's order. A bare name is the command with no args, so a chord bound with args is not one of its chords. */
 export function chordsFor(entry: KeymapEntry, table: Table): string[] {
   const wanted = bindingOf(entry)
@@ -238,14 +238,18 @@ export function chordsFor(entry: KeymapEntry, table: Table): string[] {
     .map(([chord]) => chord)
 }
 
-/** Whether two values are the same data: the same keys in any order, the same items in the same order. */
+/** Whether two values are the same JSON data: the same keys in any order, the same items in the same order.
+ *  A key that holds undefined is one left out, as an arg is. */
 function same(a: unknown, b: unknown): boolean {
   if (a === b) return true
   if (Array.isArray(a) && Array.isArray(b)) return a.length === b.length && a.every((item, i) => same(item, b[i]))
   if (!isRecord(a) || !isRecord(b)) return false
-  const keys = Object.keys(a)
-  return keys.length === Object.keys(b).length && keys.every((k) => Object.hasOwn(b, k) && same(a[k], b[k]))
+  const keys = definedKeys(a)
+  return keys.length === definedKeys(b).length && keys.every((k) => Object.hasOwn(b, k) && same(a[k], b[k]))
 }
+
+const definedKeys = (record: Record<string, unknown>): string[] =>
+  Object.keys(record).filter((key) => record[key] !== undefined)
 
 /** Produces the user's keymap text from wherever the app keeps it: a file, storage, an API. */
 export type Source = () => string | Promise<string>
