@@ -24,8 +24,9 @@ Each page logs a success from inside its handlers or forwarders. A failure can c
 runs, so the surface that invoked the command logs it. A button has the outcome `invoke` returned, and
 the key listener [reports](../guide/keybindings.md#reporting-outcomes) its own.
 
-Each page's key listener [skips](../guide/keybindings.md#skipping-presses) a press made in the keymap
-textarea, so a chord typed there reaches the textarea.
+Each page's key listener [skips](../guide/keybindings.md#presses-that-belong-to-focus) a press that
+belongs to what has focus, with `ownedByFocus`. A chord typed in the keymap textarea reaches the
+textarea, and Enter and Space reach a focused button.
 
 ## Browser
 
