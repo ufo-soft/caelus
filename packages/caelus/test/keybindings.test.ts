@@ -11,7 +11,6 @@ import {
   chordsFor,
   chordsOf,
   keybindings,
-  ownedByFocus,
   parseKeymap,
   resolve,
 } from '../src/keybindings.js'
@@ -799,67 +798,6 @@ describe('boundTo', () => {
       ),
     ).toBe(open)
     expect(boundTo(press(), new Map([['!', close]]))).toBe(close)
-  })
-})
-
-describe('ownedByFocus', () => {
-  /** What has focus, as ownedByFocus reads it. There is no browser here, so this answers only the two
-   *  selectors the source asks with: a test holds which answer owns which keys, and a browser holds what
-   *  the selectors match. */
-  const focused = ({ typedIn = false, overThePage = false, tabIndex = -1 } = {}) => ({
-    matches: (selector: string) => selector === ':read-write, select' && typedIn,
-    closest: (selector: string) => (selector === ':modal, :popover-open' && overThePage ? {} : null),
-    tabIndex,
-  })
-
-  const KEYS = ['Enter', ' ', 'Escape', 's']
-
-  /** The keys of KEYS that belong to a target. */
-  const ownedOn = (target: unknown, defaultPrevented = false) =>
-    KEYS.filter((key) => ownedByFocus({ key, target, defaultPrevented } as unknown as KeyboardEvent))
-
-  it('gives every key to what the user can type in', () => {
-    expect(ownedOn(focused({ typedIn: true }))).toEqual(KEYS)
-  })
-
-  it('gives every key to what is inside a modal dialog or an open popover', () => {
-    expect(ownedOn(focused({ overThePage: true }))).toEqual(KEYS)
-    expect(ownedOn(focused({ overThePage: true, tabIndex: 0 }))).toEqual(KEYS)
-  })
-
-  it('gives Enter and Space alone to what the keyboard can focus', () => {
-    expect(ownedOn(focused({ tabIndex: 0 }))).toEqual(['Enter', ' '])
-    expect(ownedOn(focused({ tabIndex: 3 }))).toEqual(['Enter', ' '])
-  })
-
-  it('gives no key to what the keyboard cannot focus', () => {
-    expect(ownedOn(focused())).toEqual([])
-    expect(ownedOn(focused({ tabIndex: -1 }))).toEqual([])
-  })
-
-  it('gives a press an earlier listener prevented to that listener', () => {
-    expect(ownedOn(focused(), true)).toEqual(KEYS)
-  })
-
-  it('gives no key to a target that is no element', () => {
-    expect(ownedOn(null)).toEqual([])
-    expect(ownedOn({})).toEqual([])
-    expect(ownedOn({}, true)).toEqual([])
-  })
-
-  it('makes a predicate that leaves a press in a field alone and runs one on the page', async () => {
-    const fired: string[] = []
-    const t = target()
-    const table = new Map([['s', bound('search')]])
-    const notOwned = (e: KeyboardEvent) => !ownedByFocus(e)
-    attach(() => table, registryOf(['search'], fired), t, undefined, notOwned)
-    const pressOn = (on: unknown) => t.press(Object.assign(ev('s', 'KeyS'), { target: on, defaultPrevented: false }))
-
-    expect(pressOn(focused({ typedIn: true }))).toBe(false)
-    expect(pressOn(focused())).toBe(true)
-
-    await t.settled()
-    expect(fired).toEqual(['search'])
   })
 })
 

@@ -3,7 +3,7 @@
 // in the page. Same descriptions as the server binds, compiled in from the API's source.
 import { FAILED, OK, Registry, failed, forward, ok } from '@ufo-soft/caelus'
 import type { Args, Registration, Send } from '@ufo-soft/caelus'
-import { keybindings, ownedByFocus } from '@ufo-soft/caelus/keybindings'
+import { keybindings } from '@ufo-soft/caelus/keybindings'
 import type { Report } from '@ufo-soft/caelus/keybindings'
 
 import { commands } from '../api/registry/descriptions.js'
@@ -111,9 +111,8 @@ keymap.value = `[bindings]
 `
 
 const kb = keybindings(registry, defaults, () => keymap.value)
-// A press that belongs to what has focus is left to it. A chord pressed in the textarea goes to the textarea:
-// on macOS, alt types a character or moves the caret there. Enter and Space go to a focused button.
-kb.attach(window, report, (e) => !ownedByFocus(e))
+// A chord pressed in the textarea is left to it: on macOS, alt types a character or moves the caret there.
+kb.attach(window, report, (e) => e.target !== keymap)
 
 const cell = (textContent: string) => Object.assign(document.createElement('td'), { textContent })
 

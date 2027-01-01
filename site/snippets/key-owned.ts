@@ -1,5 +1,5 @@
 import { Registry, ok } from '@ufo-soft/caelus'
-import { keybindings, ownedByFocus } from '@ufo-soft/caelus/keybindings'
+import { keybindings } from '@ufo-soft/caelus/keybindings'
 
 const registry = new Registry()
 registry.register({
@@ -8,10 +8,23 @@ registry.register({
   handler: () => ok(),
 })
 
-const kb = keybindings(registry, { escape: 'closeTodo' })
+const kb = keybindings(registry, { escape: 'closeTodo' }, () =>
+  fetch('/keymap.toml').then((response) => response.text()),
+)
 
-// the dialogs and menus of the app's component library, which the browser does not know as such
-const inOverlay = (e: KeyboardEvent) =>
-  e.target instanceof Element && e.target.closest('[role=dialog], [role=menu]') !== null
+// #region predicate
+// What the user can type in: the browser's own test, and a select.
+const FIELDS = ':read-write, select'
+// This app's dialogs and menus. A component library marks its own with a role.
+const OVERLAYS = 'dialog, [role=dialog], [role=menu]'
 
-kb.attach(window, undefined, (e) => !ownedByFocus(e) && !inOverlay(e))
+function ownedByFocus(e: KeyboardEvent): boolean {
+  const target = e.target
+  if (!(target instanceof HTMLElement)) return false
+  if (target.matches(FIELDS) || target.closest(OVERLAYS) !== null) return true
+  // Enter and Space press a button, follow a link and tick a checkbox: anything Tab reaches.
+  return (e.key === 'Enter' || e.key === ' ') && target.tabIndex >= 0
+}
+
+kb.attach(window, undefined, (e) => !ownedByFocus(e))
+// #endregion predicate
