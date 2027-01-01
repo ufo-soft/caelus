@@ -2,6 +2,7 @@ import { parse } from 'smol-toml'
 
 import { FAILED, OK, Registry, Outcome, ok, failed, validate } from './core.js'
 import type { Args } from './core.js'
+import { isRecord } from './parameters.js'
 
 /** What a chord does: the command to invoke and the args to invoke it with. */
 export interface Binding {
@@ -44,8 +45,7 @@ function entryOf(value: unknown): KeymapEntry | undefined {
 }
 
 // a TOML date is an object too, and it is not a table
-const isTable = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value) && !(value instanceof Date)
+const isTable = (value: unknown): value is Record<string, unknown> => isRecord(value) && !(value instanceof Date)
 
 /** A table that names a command, whatever it holds as args. */
 const namesCommand = (value: unknown): value is { command: string; args?: unknown } =>
@@ -226,6 +226,25 @@ export function boundTo(e: KeyboardEvent, table: Table): Binding | undefined {
   return chordsOf(e)
     .map((name) => table.get(name))
     .find((found) => found !== undefined)
+}
+
+/** The chords that run a keymap entry: each chord the table binds to that command with those args, in the
+ *  table's order. A bare name is the command with no args, so a chord bound with args is not one of its chords. */
+export function chordsFor(entry: KeymapEntry, table: Table): string[] {
+  const wanted = bindingOf(entry)
+  if (!wanted) return []
+  return [...table]
+    .filter(([, { command, args }]) => command === wanted.command && same(args, wanted.args))
+    .map(([chord]) => chord)
+}
+
+/** Whether two values are the same data: the same keys in any order, the same items in the same order. */
+function same(a: unknown, b: unknown): boolean {
+  if (a === b) return true
+  if (Array.isArray(a) && Array.isArray(b)) return a.length === b.length && a.every((item, i) => same(item, b[i]))
+  if (!isRecord(a) || !isRecord(b)) return false
+  const keys = Object.keys(a)
+  return keys.length === Object.keys(b).length && keys.every((k) => Object.hasOwn(b, k) && same(a[k], b[k]))
 }
 
 /** Produces the user's keymap text from wherever the app keeps it: a file, storage, an API. */
