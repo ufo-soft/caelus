@@ -8,6 +8,7 @@ import {
   boundTo,
   canonical,
   chordOf,
+  chordsFor,
   chordsOf,
   keybindings,
   parseKeymap,
@@ -797,6 +798,101 @@ describe('boundTo', () => {
       ),
     ).toBe(open)
     expect(boundTo(press(), new Map([['!', close]]))).toBe(close)
+  })
+})
+
+describe('chordsFor', () => {
+  it('gives a bare name the chords bound with no args, in the order of the table', () => {
+    const table = new Map([
+      ['cmd+,', bound('settings')],
+      ['shift+t', bound('settings', { tab: 'keys' })],
+      ['alt+s', bound('settings')],
+      ['cmd+n', bound('open')],
+    ])
+
+    expect(chordsFor('settings', table)).toEqual(['cmd+,', 'alt+s'])
+  })
+
+  it('gives a binding the chords bound with its args, and none when no chord has them', () => {
+    const table = new Map([
+      ['cmd+,', bound('settings')],
+      ['shift+t', bound('settings', { tab: 'keys' })],
+    ])
+
+    expect(chordsFor(bound('settings', { tab: 'keys' }), table)).toEqual(['shift+t'])
+    expect(chordsFor(bound('settings', { tab: 'about' }), table)).toEqual([])
+    expect(chordsFor(bound('settings', {}), table)).toEqual(['cmd+,'])
+  })
+
+  it('takes the keys of args in any order, at any depth', () => {
+    const table = new Map([['alt+1', bound('step', { amounts: [1, 2], how: { direction: 'down', fast: true } })]])
+    const reordered = bound('step', { how: { fast: true, direction: 'down' }, amounts: [1, 2] })
+
+    expect(chordsFor(reordered, table)).toEqual(['alt+1'])
+  })
+
+  it('compares the items of a list as it compares args', () => {
+    const table = new Map([['alt+1', bound('step', { stops: [{ at: 1, fast: true }] })]])
+
+    expect(chordsFor(bound('step', { stops: [{ fast: true, at: 1 }] }), table)).toEqual(['alt+1'])
+    expect(chordsFor(bound('step', { stops: [{ fast: true, at: 2 }] }), table)).toEqual([])
+  })
+
+  it('tells a number from its digits, and null from an empty table and from a list', () => {
+    const table = new Map([
+      ['alt+1', bound('step', { by: 1 })],
+      ['alt+2', bound('note', { about: {} })],
+      ['alt+3', bound('note', { about: [1] })],
+      ['alt+4', bound('note', { about: null })],
+    ])
+
+    expect(chordsFor(bound('step', { by: '1' }), table)).toEqual([])
+    expect(chordsFor(bound('note', { about: null }), table)).toEqual(['alt+4'])
+  })
+
+  it('takes the items of a list in their order alone', () => {
+    const table = new Map([['alt+1', bound('step', { amounts: [1, 2] })]])
+
+    expect(chordsFor(bound('step', { amounts: [2, 1] }), table)).toEqual([])
+    expect(chordsFor(bound('step', { amounts: [1, 2, 3] }), table)).toEqual([])
+    expect(chordsFor(bound('step', { amounts: { 0: 1, 1: 2 } }), table)).toEqual([])
+  })
+
+  it('takes an arg that holds undefined as one left out, in the entry and in the table, at any depth', () => {
+    const table = new Map([
+      ['alt+1', bound('step')],
+      ['alt+2', bound('step', { by: undefined })],
+      ['alt+3', bound('note', { about: { topic: 'keys' } })],
+    ])
+
+    expect(chordsFor('step', table)).toEqual(['alt+1', 'alt+2'])
+    expect(chordsFor(bound('step', { to: undefined }), table)).toEqual(['alt+1', 'alt+2'])
+    expect(chordsFor(bound('note', { about: { topic: 'keys', page: undefined } }), table)).toEqual(['alt+3'])
+  })
+
+  it('does not take an arg under one name for an arg under another, nor for what an object inherits', () => {
+    const ownProto: unknown = JSON.parse('{ "__proto__": {} }')
+    const table = new Map([
+      ['alt+1', bound('step', { by: 1 })],
+      ['alt+2', bound('note', { about: ownProto })],
+    ])
+
+    expect(chordsFor(bound('step', { to: 1 }), table)).toEqual([])
+    expect(chordsFor(bound('note', { about: { topic: 'keys' } }), table)).toEqual([])
+  })
+
+  it('compares the command and the args, whatever else a binding in the table holds', () => {
+    const noted = { ...bound('settings', { tab: 'keys' }), note: 'from a hand-built keymap' }
+    const table = new Map([['shift+t', noted]])
+
+    expect(chordsFor(bound('settings', { tab: 'keys' }), table)).toEqual(['shift+t'])
+  })
+
+  it('gives nothing for a command no chord is bound to, and for what is not a keymap entry', () => {
+    const table = new Map([['cmd+n', bound('open')]])
+
+    expect(chordsFor('close', table)).toEqual([])
+    expect(chordsFor(42 as never, table)).toEqual([])
   })
 })
 

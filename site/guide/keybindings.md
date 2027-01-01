@@ -202,5 +202,15 @@ The handle is built from exported functions an app can use directly: `parseKeyma
 `canonical` converts a chord string, `chordOf` converts a `KeyboardEvent` to a chord and `chordsOf`
 to every chord the press matches, `resolve` merges the two
 keymaps into a table, `boundTo` finds the binding a press is bound to in a table, and `attach` adds
-the listener. `boundTo` does not ask the predicate. See the
-[API reference](/api/@ufo-soft/caelus/keybindings/) for their signatures.
+the listener. `boundTo` does not ask the predicate.
+
+`chordsFor` reads a table the other way, for a label that shows which chords are bound to a button's
+command. It takes a keymap entry and returns every chord bound to that command with those args. With
+the defaults alone, `chordsFor('newTodo', kb.table)` is `['cmd+n']`. A command name is a binding with
+no args, so `cmd+shift+n` is not one of its chords.
+
+`chordsFor` compares args as the keymap wrote them, with no default filled in. Args that leave a
+parameter out and args that give it its default are different args to `chordsFor`, though a press
+runs the same thing. An arg that holds `undefined` counts as left out.
+
+See the [API reference](/api/@ufo-soft/caelus/keybindings/) for the signatures.

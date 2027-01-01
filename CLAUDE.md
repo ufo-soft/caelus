@@ -47,8 +47,8 @@ packages/caelus/     @ufo-soft/caelus
   src/outcome.ts       Outcome, ok, failed, outcomeOf, render. Imports nothing.
   src/parameters.ts    Parameter, Args, validate. What a command takes, and the check of what it was given.
   src/readers.ts       Reader, Readers, readArgs. An app's own checks, run after validate.
-  src/keybindings.ts   canonical, chordOf, chordsOf, parseKeymap, resolve, attach, boundTo, keybindings. One file
-                       by design.
+  src/keybindings.ts   canonical, chordOf, chordsOf, parseKeymap, resolve, attach, boundTo, chordsFor, keybindings.
+                       One file by design.
   typedoc.json         Names the two entry points, so the API reference has no section for the other files.
   test/                One test file per entry point. Fakes are small helpers in the test file.
     core.bench.ts        Times validate, one case per shape of args, and invoke. Run by npm run bench, not by npm test.

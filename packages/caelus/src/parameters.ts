@@ -28,11 +28,15 @@ export interface Parameter {
 
 export type Args = Readonly<Record<string, unknown>>
 
+/** Whether a value is an object of named values: not null and not a list. */
+export const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value)
+
 /** Args checked against a command's parameters, with defaults filled in, as a copy the handler owns. An
  *  arg left out stays out unless its parameter has a default. A failure names every problem, and args
  *  that are no object at all are one. */
 export function validate(parameters: readonly Parameter[], args: Args): Outcome<Args> {
-  if (typeof args !== 'object' || args === null || Array.isArray(args)) return failed('args: expected an object')
+  if (!isRecord(args)) return failed('args: expected an object')
   // copied before they are checked, so what was checked is what the handler gets
   const copies = parameters.map((p) => copyOf(p, valueOf(p, args)))
   const unmet = parameters.map((p, i) => problemOf(p, copies[i])).filter((problem) => problem !== undefined)
