@@ -71,6 +71,7 @@ The listener runs a bound chord wherever focus is. To say which presses it leave
 <<< @/snippets/key-accept.ts
 
 In a text field, `/` types a slash and `cmd+s` still saves.
+[`ownedByFocus`](#presses-that-belong-to-focus) is the test that finds the text field.
 
 The listener asks the predicate about each press of a bound chord, with the event and the binding,
 and invokes the command when it returns true. It does not ask about a chord that is bound to
@@ -85,6 +86,51 @@ chord.
 
 An error the predicate throws is thrown from the listener. The command does not run, and the browser
 handles the press as it would with no listener.
+
+### Presses that belong to focus
+
+The listener calls `preventDefault()` on every press of a bound chord. With a fixed keymap of `cmd`
+and `ctrl` chords, that seldom shows. It shows once users write their own keymap, because a user can
+bind any key:
+
+- With `escape` bound, Escape in an open dialog runs the command, and the dialog stays open.
+- With `enter` bound, Enter on a focused button runs the command, and the button is not pressed.
+- With `s` bound, the letter cannot be typed in a text field.
+
+`ownedByFocus` takes the event and says whether the press belongs to what has focus. A predicate
+that refuses such a press leaves it to the field, the dialog or the button.
+
+| What has focus                                                          | Keys that belong to it |
+| ----------------------------------------------------------------------- | ---------------------- |
+| A field the user can type in, or a `<select>`                           | Every key              |
+| Anything inside a modal dialog or an open popover                       | Every key              |
+| Anything the keyboard can focus, such as a button, a link or a checkbox | Enter and Space        |
+| Anything else, such as the page body                                    | None                   |
+
+A press that an earlier listener called `preventDefault()` on belongs to that listener, whatever has
+focus.
+
+`ownedByFocus` holds no list of elements. It asks the browser: `:read-write` for a field, `:modal`
+and `:popover-open` for what is over the page, and `tabIndex` for what the keyboard can focus.
+
+So it does not see a dialog or a menu that a component library builds from elements with a `role`.
+The browser gives a role no behavior, and nothing marks such an element as owning its keys. Test for
+the app's own components beside it:
+
+<<< @/snippets/key-owned.ts
+
+With this predicate, Escape in one of those dialogs is left to the dialog, and runs `closeTodo`
+everywhere else.
+
+Two more cases fall outside the browser's tests:
+
+- A `readonly` input and a range slider own Enter and Space only. A bound arrow chord runs while a
+  slider has focus.
+- A press inside a web component's shadow root names the component as its target, so a field inside
+  one is not seen.
+
+`attach` does not call `ownedByFocus`. Without a predicate, every press of a bound chord runs its
+command.
 
 ## The user keymap
 
@@ -181,8 +227,9 @@ types on macOS, and `cmd+shift+/`, not `cmd+?`.
 
 - A platform modifier (`mod` for `cmd` on macOS and `ctrl` elsewhere). Bind both chords.
 - Chord sequences, such as `cmd+k cmd+s`.
-- Focus context. The listener fires wherever focus is, text fields included. An app can pass a
-  [predicate](#skipping-presses) that says which presses to skip.
+- Focus context by default. The listener fires wherever focus is, text fields included. An app can
+  pass a [predicate](#skipping-presses) that says which presses to skip, and
+  [`ownedByFocus`](#presses-that-belong-to-focus) is a test for it.
 - A second chance for a refused press. When a press matches two chords and a predicate refuses the
   first one bound, the other is not tried.
 - Electron menu accelerators.

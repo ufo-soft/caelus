@@ -31,8 +31,13 @@ What Caelus does not do, as of this version.
 
 - No platform modifier (`mod`). Bind the `cmd` and `ctrl` chords separately.
 - No chord sequences, such as `cmd+k cmd+s`.
-- No focus context: the listener fires wherever focus is, text fields included. An app can pass a
-  [predicate](../guide/keybindings.md#skipping-presses) that says which presses to skip.
+- No focus context by default: the listener fires wherever focus is, text fields included. An app
+  can pass a [predicate](../guide/keybindings.md#skipping-presses) that says which presses to skip.
+- [`ownedByFocus`](../guide/keybindings.md#presses-that-belong-to-focus) sees what the browser
+  defines: a field, a modal dialog, an open popover, and what the keyboard can focus. It does not
+  see a dialog or a menu that a component library builds from elements with a `role`, or a field
+  inside a web component's shadow root. A `readonly` input and a range slider own Enter and Space
+  only.
 - A press can match two chords, such as `shift+1` and `!`. When a predicate refuses the first one
   bound, the listener does not try the other: the press runs nothing, though its second chord is bound
   to a command the predicate would accept.

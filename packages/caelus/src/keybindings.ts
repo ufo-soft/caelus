@@ -228,6 +228,22 @@ export function boundTo(e: KeyboardEvent, table: Table): Binding | undefined {
     .find((found) => found !== undefined)
 }
 
+// the browser's own tests: what the user can type in, and what it shows over the page
+const TYPED_IN = ':read-write, select'
+const OVER_THE_PAGE = ':modal, :popover-open'
+
+/** Whether a press belongs to what has focus, for an `Accept` that leaves such a press alone. Every key
+ *  belongs to a field the user can type in, to a `<select>`, and to anything inside a modal dialog or an open
+ *  popover. Enter and Space belong to anything the keyboard can focus, such as a button or a link. A press an
+ *  earlier listener prevented belongs to that listener. Each test is the browser's own, so a dialog or menu
+ *  that a component library builds from a `role` is not seen: the app tests for its own. */
+export function ownedByFocus(e: KeyboardEvent): boolean {
+  const target = e.target as HTMLElement | null
+  if (typeof target?.matches !== 'function') return false
+  if (e.defaultPrevented || target.matches(TYPED_IN) || target.closest(OVER_THE_PAGE) !== null) return true
+  return (e.key === 'Enter' || e.key === ' ') && target.tabIndex >= 0
+}
+
 /** The chords bound to a keymap entry: each chord the table binds to that command with those args, in the
  *  table's order. A bare name is the command with no args, so a chord bound with args is not one of its chords. */
 export function chordsFor(entry: KeymapEntry, table: Table): string[] {
