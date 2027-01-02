@@ -9,10 +9,10 @@
     "build": "tsc"
   },
   "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.3",
     "@ufo-soft/caelus": "*",
     "@ufo-soft/caelus-cli": "*",
     "@ufo-soft/caelus-mcp": "*",
-    "@modelcontextprotocol/sdk": "^1.32.2",
     "zod": "^4.0.0"
   }
 }
