@@ -1,0 +1,21 @@
+# Weekly version updates. What a published package depends on at runtime gets a pull request of its own,
+# so a change a consumer can feel is reviewed alone. The rest is never published (tooling, the examples,
+# the site): its minor and patch updates come as one pull request, and each major as its own.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    # A range in a package.json moves only when the new version is outside it, so an update inside the
+    # peer ranges of packages/mcp does not raise what an app has to have installed.
+    versioning-strategy: increase-if-necessary
+    groups:
+      unpublished:
+        patterns: ['*']
+        exclude-patterns: ['@modelcontextprotocol/sdk', 'commander', 'smol-toml', 'zod']
+        update-types: [minor, patch]
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
